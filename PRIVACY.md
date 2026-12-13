@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 11, 2026
+Last updated: December 13, 2026
 
 This privacy policy applies to NativeWarden: the browser extension for Chrome, Edge, Firefox, and other Chromium-based browsers, as well as the NativeWarden desktop app it connects to. Both are free, open-source software maintained by the NativeWarden contributors at <https://github.com/hronro/nativewarden>.
 
@@ -22,9 +22,13 @@ All data exchanged by the extension goes exclusively to the NativeWarden app on 
 
 ## Desktop app
 
-The NativeWarden desktop app manages your Bitwarden vault. It connects only to the server you log in to—either Bitwarden's hosted service or a self-hosted server such as Vaultwarden. It sends only the standard Bitwarden client requests needed to log in and sync your vault, with all vault items encrypted locally on your computer before leaving your device. Logins saved from the browser extension are encrypted and synced the same way.
+The NativeWarden desktop app manages your Bitwarden vault. Apart from checking for updates (described below), it connects only to the server you log in to—either Bitwarden's hosted service or a self-hosted server such as Vaultwarden. It sends only the standard Bitwarden client requests needed to log in and sync your vault, with all vault items encrypted locally on your computer before leaving your device. Logins saved from the browser extension are encrypted and synced the same way.
 
-When website icons are enabled (on by default; can be turned off in Settings), the app requests favicons for your saved login domains from your server's icon service. This reveals those hostnames to the icon service. No other information about you is sent anywhere.
+When website icons are enabled (on by default; can be turned off in Settings), the app requests favicons for your saved login domains from your server's icon service. This reveals those hostnames to the icon service.
+
+When checking for updates is enabled (on by default; can be turned off in Settings), copies of the app downloaded from GitHub fetch a small list of the latest version from GitHub once a day, and whenever you check by hand. As with any download, GitHub sees your IP address and the app's version; nothing about you or your vault is sent. A new version is downloaded only when you choose to install it. Copies from the Mac App Store or Microsoft Store do not check; their store updates them.
+
+No other information about you is sent anywhere.
 
 The app stores your account metadata and an encrypted local copy of your vault in its local application data directory. Logging out deletes these files.
 

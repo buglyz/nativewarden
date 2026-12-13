@@ -74,6 +74,28 @@ Versions are strictly three integers (`MAJOR.MINOR.PATCH`, e.g., `1.2.0`) with n
 
 Wire-protocol version numbers (agent IPC `PROTOCOL` and browser native messaging `SPOKEN`) are completely separate from the app version and increment only on incompatible protocol changes.
 
+## Updates
+
+The desktop apps from GitHub Releases update themselves; copies from the Mac App Store or Microsoft Store leave that to their store. Each release publishes two signed update lists beside its other files, and the apps read them from `https://github.com/hronro/nativewarden/releases/latest/download/`:
+
+- **`appcast.xml`**, for the macOS app's [Sparkle](https://sparkle-project.org). It is written and signed by Sparkle's own `generate_appcast`, which signs both the disk image and the list itself (the app sets `SURequireSignedFeed`, so it refuses an unsigned list), with the release notes embedded.
+- **`update.json`**, for the Windows app. `.github/scripts/update-list.mjs` writes it: a manifest with the version, release page, notes, and each installer's address, size, and SHA-256, and an Ed25519 signature over the manifest's exact bytes. The core's `nw_core::update::read_update_list` verifies it with the key built into the app and parses it, and the Windows app does the rest (see [the Windows app](windows.md)).
+
+The release notes in both lists are the commit subjects since the previous release tag.
+
+Both lists are signed with one Ed25519 key. Its public half is built into both apps, as `NW_UPDATE_PUBLIC_KEY` in `macos/Signing.xcconfig` and `PublicKey` in `windows/NativeWarden/Updater.cpp`; its private half is only in the `UPDATE_SIGNING_KEY` repository secret. To make the key once:
+
+1. Download Sparkle's release archive (`Sparkle-<version>.tar.xz`) from <https://github.com/sparkle-project/Sparkle/releases> and run its `bin/generate_keys`. It stores the private key in your login keychain and prints the public key.
+2. Run `bin/generate_keys -x sparkle-private-key.txt` to export the private key: a base64 32-byte seed on one line. Keep a copy somewhere safe and offline; losing it means no installed copy can ever be updated again, because every copy trusts only this key.
+3. Set the secret with `gh secret set UPDATE_SIGNING_KEY < sparkle-private-key.txt`, then delete the exported file.
+4. Put the public key in `macos/Signing.xcconfig` and `windows/NativeWarden/Updater.cpp`.
+
+`.github/workflows/build-update-lists.yml` makes both lists in the release workflow, from that run's own disk image and installers, and refuses to sign unless the secret's public key matches both apps. Build on push makes the same lists with a throwaway key on every push, to try making them.
+
+The macOS build number (`CFBundleVersion`) is the version itself, because Sparkle compares build numbers to tell which version is newer.
+
+For tests, `core/crates/nw-core/tests/vectors/update/update.json` is a list for version 9.8.7 signed with a test key, whose public half (`GX9rI+FshTLGq8g4+s1ep4m+DHaykgM0A5v6iz02jWE=`) only the core's tests and the Windows stand-in build accept. `windows/tests/Update.ps1` runs the Windows updater against it with a local server.
+
 ## The icon
 
 All app icons are generated from a single source artwork file, `icons/source.svg`. Edit only `source.svg` by hand, then run `icons/generate.py` and commit the updated generated files so building an app requires no extra tools:
