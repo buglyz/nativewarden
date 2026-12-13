@@ -62,7 +62,7 @@ On Windows, building for ARM64 requires Clang in addition to MSVC ("C++ Clang to
 
 ## The version
 
-There is a single source of truth for the version number: `[workspace.package].version` in `core/Cargo.toml`. The Rust core, `nw`, the macOS and Windows apps, installers, Store packages, browser extension, and GitHub Releases all read from that line. To cut a new release, update that line and tag the commit `vX.Y.Z`.
+There is a single source of truth for the version number: `[workspace.package].version` in `core/Cargo.toml`. The Rust core, `nw`, the macOS and Windows apps, installers, Store packages, browser extension, and GitHub Releases all read from that line. To cut a new release, update that line, rename `## [Unreleased]` in `CHANGELOG.md` to the new version and date (see [Changelog](../AGENTS.md#changelog)), and tag the commit `vX.Y.Z`.
 
 `core/version.sh` (Unix) and `windows/version.ps1` (Windows) parse and validate that version for scripts. `macos/write-version.sh` and `windows/write-version.ps1` inject it into Xcode and Windows resource files before building. Desktop apps query the core for their displayed version, and tests on each platform assert that built artifacts match the core version.
 
@@ -81,7 +81,7 @@ The desktop apps from GitHub Releases update themselves; copies from the Mac App
 - **`appcast.xml`**, for the macOS app's [Sparkle](https://sparkle-project.org). It is written and signed by Sparkle's own `generate_appcast`, which signs both the disk image and the list itself (the app sets `SURequireSignedFeed`, so it refuses an unsigned list), with the release notes embedded.
 - **`update.json`**, for the Windows app. `.github/scripts/update-list.mjs` writes it: a manifest with the version, release page, notes, and each installer's address, size, and SHA-256, and an Ed25519 signature over the manifest's exact bytes. The core's `nw_core::update::read_update_list` verifies it with the key built into the app and parses it, and the Windows app does the rest (see [the Windows app](windows.md)).
 
-The release notes in both lists are the commit subjects since the previous release tag.
+The release notes in both lists, and on the GitHub release, are the version's section of `CHANGELOG.md`.
 
 Both lists are signed with one Ed25519 key. Its public half is built into both apps, as `NW_UPDATE_PUBLIC_KEY` in `macos/Signing.xcconfig` and `PublicKey` in `windows/NativeWarden/Updater.cpp`; its private half is only in the `UPDATE_SIGNING_KEY` repository secret. To make the key once:
 

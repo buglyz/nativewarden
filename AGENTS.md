@@ -116,10 +116,19 @@ Every type requires a scope except `release` (never has a scope) and `docs` (sco
 
 ### One scope per commit
 
-Each commit must only contain changes for a single scope, except for `release` and `docs` commits:
+Each commit must only contain changes for a single scope, except for `release` and `docs` commits. `CHANGELOG.md` does not count toward a commit's scope: its entry goes in the commit of the change it describes (see [Changelog](#changelog)).
 
 - When a change spans multiple scopes, split it into separate commits—one per scope—and commit `core` first, followed by the affected clients (`cli`, `macos`, `windows`, `linux`, `browser`). Each commit only needs its own scope to build; temporary build breakage in other scopes between commits is acceptable.
 - For `docs`, use a scope when changing documentation for a single component (for example, `docs(macos): ...`), and omit the scope for general documentation or documentation changes that span multiple scopes (`docs: ...`).
+
+### Changelog
+
+`CHANGELOG.md` tells the people who use NativeWarden what changed in each version, following [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). A release publishes its version's section as the release notes on GitHub and in the apps' update window, and the release workflow refuses a version that has no section.
+
+- A commit that changes something users notice adds an entry under `## [Unreleased]` in the same commit—adding that heading above the latest version if it is not there yet—in the matching category: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. Changes users do not notice—CI, tests, refactoring, developer documentation—get no entry.
+- Write entries for users, not developers: say what they can now do, or what no longer goes wrong, in plain words, without commit types, scopes, or code names. When an entry concerns only some parts, begin it with them in bold: **macOS:**, **Windows:**, **macOS and Windows:**, **Browser extension:**, or **`nw`:**.
+- If a later commit changes or undoes something not yet released, update or remove its entry under `## [Unreleased]` instead of adding another.
+- The `release: v<version>` commit renames `## [Unreleased]` to `## [<version>] - <YYYY-MM-DD>` and does not add a new `## [Unreleased]`; the first commit after it that needs an entry adds that heading.
 
 ### Message style
 

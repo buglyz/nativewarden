@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to NativeWarden are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and NativeWarden uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- **macOS and Windows:** The app tells you when a new version is available and installs it with one click. Nothing is downloaded until you choose to update, and you can turn off checking for updates in Settings.
+
+## [0.1.0] - 2026-12-12
+
+The first release.
+
+### Added
+
+- **macOS:** A native Mac app for macOS 12 or later. Browse, search, add, and edit logins, cards, identities, secure notes, and SSH keys; attach files; share text and files with Send; unlock with Touch ID or Apple Watch; and fill in logins in Safari and other apps with AutoFill.
+- **Windows:** A native Windows app for Windows 10 version 1809 or later, with the same vault features and unlocking with Windows Hello.
+- **macOS and Windows:** Auto-Type types a login into programs that cannot be filled in otherwise; a small panel shows the verification code a website asks for after a login is filled in; and an optional SSH agent lets `ssh` and `git` use SSH keys from your vault.
+- **Browser extension:** Fill in logins from the NativeWarden app in Chrome, Edge, Firefox, and other Chromium-based browsers, and optionally save logins you type into websites.
+- **`nw`:** A command-line client for macOS, Windows, and Linux that shares its unlocked vault with the app.

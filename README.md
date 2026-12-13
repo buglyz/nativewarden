@@ -35,7 +35,7 @@ To get started, open NativeWarden and log in with your server URL, email address
 
 ## Privacy
 
-Your vault is encrypted locally on your computer—using the same encryption format as Bitwarden's official clients—before anything is sent to your server. NativeWarden communicates only with the server you log in to and its website icon service (which you can disable). It collects no analytics, telemetry, or tracking data. The browser extension stores no vault data and communicates only with the local NativeWarden app. See the [privacy policy](PRIVACY.md).
+Your vault is encrypted locally on your computer—using the same encryption format as Bitwarden's official clients—before anything is sent to your server. NativeWarden communicates only with the server you log in to and its website icon service (which you can disable), and checks GitHub once a day for a new version (which you can also turn off). It collects no analytics, telemetry, or tracking data. The browser extension stores no vault data and communicates only with the local NativeWarden app. See the [privacy policy](PRIVACY.md).
 
 ## Not supported yet
 
