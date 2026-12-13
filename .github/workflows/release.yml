@@ -11,10 +11,23 @@ permissions:
   contents: read
 
 jobs:
+  # A version is released only with its section in CHANGELOG.md, which becomes its release notes.
+  # Checked first, so a missing section stops the release before anything is built.
+  release-notes:
+    name: Release notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check that CHANGELOG.md has this version
+        run: |
+          node .github/scripts/changelog.mjs "$(core/version.sh)"
+
   checks:
+    needs: release-notes
     uses: ./.github/workflows/checks.yml
 
   build:
+    needs: release-notes
     uses: ./.github/workflows/build.yml
     with:
       sign: true
@@ -24,6 +37,7 @@ jobs:
   # passed so Store-ready MSIX packages are retained as workflow artifacts (not attached
   # to the GitHub Release).
   windows-x64:
+    needs: release-notes
     uses: ./.github/workflows/build-windows.yml
     with:
       platform: x64
@@ -35,6 +49,7 @@ jobs:
       STORE_PUBLISHER_DISPLAY_NAME: ${{ secrets.STORE_PUBLISHER_DISPLAY_NAME }}
 
   windows-arm64:
+    needs: release-notes
     uses: ./.github/workflows/build-windows.yml
     with:
       platform: ARM64
@@ -200,8 +215,9 @@ jobs:
         env:
           APPCAST: ${{ needs.update-lists.outputs.sha256-appcast }}
           UPDATE: ${{ needs.update-lists.outputs.sha256-update }}
+          NOTES: ${{ needs.update-lists.outputs.sha256-notes }}
         run: |
-          if [ -z "$APPCAST" ] || [ -z "$UPDATE" ]; then
+          if [ -z "$APPCAST" ] || [ -z "$UPDATE" ] || [ -z "$NOTES" ]; then
             echo "::error::The update lists job did not output their SHA-256 digests."
             exit 1
           fi
@@ -209,6 +225,7 @@ jobs:
           sha256sum --check --strict <<EOF
           $APPCAST  appcast.xml
           $UPDATE  update.json
+          $NOTES  release-notes.md
           EOF
 
       - name: Create GitHub Release
@@ -219,7 +236,7 @@ jobs:
           gh release create "$TAG" NativeWarden.dmg windows/*.zip windows/*-setup.exe \
             cli/nw-*.tar.gz cli/nw-*.zip browser/nativewarden-*.zip \
             updates/appcast.xml updates/update.json \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "NativeWarden ${TAG#v}"
+            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file updates/release-notes.md --title "NativeWarden ${TAG#v}"
 
   # After the GitHub Release is published, submit store-packaged extension zips to the Chrome
   # Web Store and Firefox Add-ons for store review. See "Publishing to browser stores" in

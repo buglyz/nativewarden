@@ -4,7 +4,7 @@ name: Build the update lists
 #
 # - appcast.xml, for the macOS app's Sparkle, by Sparkle's own generate_appcast: the disk image
 #   is signed, and so is the whole list (the app requires it, SURequireSignedFeed), with the
-#   release notes embedded so they are signed too;
+#   release notes (the version's section of CHANGELOG.md) embedded so they are signed too;
 # - update.json, for the Windows app's updater, by .github/scripts/update-list.mjs: the version,
 #   its notes, and each installer's address, size and SHA-256, signed over its exact bytes.
 #
@@ -45,6 +45,9 @@ on:
       sha256-update:
         description: SHA-256 of update.json.
         value: ${{ jobs.lists.outputs.update }}
+      sha256-notes:
+        description: SHA-256 of release-notes.md, the release's text on GitHub.
+        value: ${{ jobs.lists.outputs.notes }}
 
 permissions:
   contents: read
@@ -61,11 +64,9 @@ jobs:
     outputs:
       appcast: ${{ steps.digests.outputs.appcast }}
       update: ${{ steps.digests.outputs.update }}
+      notes: ${{ steps.digests.outputs.notes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The history and tags, for the release notes.
-          fetch-depth: 0
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -141,18 +142,20 @@ jobs:
             exit 1
           fi
 
-      # The commits since the previous release, by their conventional-commit subjects, which
-      # is what the apps show in their update window.
+      # The version's section of CHANGELOG.md; a build to try shows what is not released yet.
       - name: Write the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.text }}
+          THROWAWAY: ${{ inputs.throwaway-key }}
         run: |
-          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD^ 2>/dev/null || true)
-          {
-            echo "## What's changed"
-            echo
-            git log --no-merges --format='- %s' ${previous:+"$previous..HEAD"} | grep -v '^- release: ' | head -n 60
-          } > notes.md
-          cp notes.md archives/NativeWarden.md
-          cat notes.md
+          if [ "$THROWAWAY" = true ]; then
+            node .github/scripts/changelog.mjs Unreleased > release-notes.md
+            [ -s release-notes.md ] || echo 'Nothing that users notice has changed since the last release.' > release-notes.md
+          else
+            node .github/scripts/changelog.mjs "$VERSION" > release-notes.md
+          fi
+          cp release-notes.md archives/NativeWarden.md
+          cat release-notes.md
 
       - name: Get Sparkle's tools
         run: |
@@ -191,7 +194,7 @@ jobs:
           node .github/scripts/update-list.mjs write \
             --version "$VERSION" \
             --page "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
-            --notes notes.md \
+            --notes release-notes.md \
             --installer "x64=windows-x64/NativeWarden-$VERSION-windows-x64-setup.exe=$at/NativeWarden-$VERSION-windows-x64-setup.exe" \
             --installer "arm64=windows-arm64/NativeWarden-$VERSION-windows-arm64-setup.exe=$at/NativeWarden-$VERSION-windows-arm64-setup.exe" \
             --out update.json
@@ -199,8 +202,11 @@ jobs:
       - name: Say what was made
         id: digests
         run: |
-          echo "appcast=$(shasum -a 256 appcast.xml | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
-          echo "update=$(shasum -a 256 update.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          {
+            echo "appcast=$(shasum -a 256 appcast.xml | cut -d ' ' -f 1)"
+            echo "update=$(shasum -a 256 update.json | cut -d ' ' -f 1)"
+            echo "notes=$(shasum -a 256 release-notes.md | cut -d ' ' -f 1)"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -208,4 +214,5 @@ jobs:
           path: |
             appcast.xml
             update.json
+            release-notes.md
           if-no-files-found: error
