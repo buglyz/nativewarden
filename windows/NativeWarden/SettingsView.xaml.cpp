@@ -5,6 +5,7 @@
 #endif
 
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
 
 #include <winrt/Microsoft.UI.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
@@ -18,6 +19,7 @@
 #include "GeneratorOptions.xaml.h"
 #include "Hello.h"
 #include "Startup.h"
+#include "Updater.h"
 #include "Words.h"
 
 using namespace winrt;
@@ -63,6 +65,10 @@ namespace winrt::NativeWarden::implementation
         {
             m_core->Unfollow(m_following);
         }
+        if (auto updater = nw::Updater::Get())
+        {
+            updater->Unfollow(m_followingUpdates);
+        }
         nw::NoWayBack(m_wayBack);
         nw::NoLongerWhenComeBackTo(m_comeBackTo);
     }
@@ -75,6 +81,10 @@ namespace winrt::NativeWarden::implementation
             return;
         }
         m_following = m_core->Follow([this] { Update(); });
+        if (auto updater = nw::Updater::Get())
+        {
+            m_followingUpdates = updater->Follow([this] { ShowUpdates(); });
+        }
         // Re-query Windows Hello and Startup status when the app regains focus or this
         // view becomes visible, since users can change them in Windows Settings.
         m_comeBackTo = nw::WhenComeBackTo([this]
@@ -108,6 +118,10 @@ namespace winrt::NativeWarden::implementation
             m_core->Unfollow(m_following);
             m_core = nullptr;
         }
+        if (auto updater = nw::Updater::Get())
+        {
+            updater->Unfollow(std::exchange(m_followingUpdates, 0));
+        }
         nw::NoLongerWhenComeBackTo(std::exchange(m_comeBackTo, 0));
         UnregisterPropertyChangedCallback(UIElement::VisibilityProperty(), std::exchange(m_shown, 0));
         nw::NoWayBack(std::exchange(m_wayBack, 0));
@@ -119,6 +133,8 @@ namespace winrt::NativeWarden::implementation
         m_helloSwitch = nullptr;
         m_startupSwitch = nullptr;
         m_shortcutButton = nullptr;
+        m_checkButton = nullptr;
+        m_updateNote = nullptr;
         m_isTakingShortcut = false;
     }
 
@@ -400,6 +416,8 @@ namespace winrt::NativeWarden::implementation
         // Drop references to controls belonging to the previous page.
         m_helloSwitch = nullptr;
         m_startupSwitch = nullptr;
+        m_checkButton = nullptr;
+        m_updateNote = nullptr;
         m_shortcutButton = nullptr;
         m_logOutButton = nullptr;
         ShowTrail();
@@ -509,6 +527,13 @@ namespace winrt::NativeWarden::implementation
             auto vault = AddGroup(L"SettingsVault");
             AddSetting(vault, NW_SETTING_SYNC_INTERVAL);
             AddSetting(vault, NW_SETTING_WEBSITE_ICONS);
+            // Only copies that update themselves; the Store updates a package.
+            if (nw::Updater::Get())
+            {
+                auto updates = AddGroup(L"SettingsUpdates");
+                AddSetting(updates, NW_SETTING_UPDATE_CHECKS);
+                AddUpdates(updates);
+            }
             break;
         }
         case Category::Security:
@@ -1190,6 +1215,79 @@ namespace winrt::NativeWarden::implementation
             AutomationProperties::SetAutomationId(taken, L"SettingAutotypeTaken");
             rows.Children().Append(taken);
         }
+    }
+
+    void SettingsView::AddUpdates(StackPanel const& rows)
+    {
+        Border divider;
+        divider.Style(nw::Styled(L"FieldDivider"));
+        rows.Children().Append(divider);
+
+        Grid line;
+        line.Padding(Thickness{ 16, 12, 16, 12 });
+        line.ColumnSpacing(16);
+        line.MinHeight(56);
+        line.ColumnDefinitions().Append(ColumnDefinition{});
+        ColumnDefinition narrow;
+        narrow.Width(GridLengthHelper::Auto());
+        line.ColumnDefinitions().Append(narrow);
+
+        StackPanel texts;
+        texts.VerticalAlignment(VerticalAlignment::Center);
+        TextBlock name;
+        name.Text(nw::Word(L"UpdateVersion", nw::Core::Version()));
+        name.TextWrapping(TextWrapping::Wrap);
+        AutomationProperties::SetAutomationId(name, L"UpdateVersion");
+        texts.Children().Append(name);
+        m_updateNote = TextBlock{};
+        m_updateNote.Style(nw::Styled(L"FieldLabel"));
+        m_updateNote.TextWrapping(TextWrapping::Wrap);
+        AutomationProperties::SetAutomationId(m_updateNote, L"UpdateNote");
+        AutomationProperties::SetLiveSetting(m_updateNote, Microsoft::UI::Xaml::Automation::Peers::AutomationLiveSetting::Polite);
+        texts.Children().Append(m_updateNote);
+        line.Children().Append(texts);
+
+        m_checkButton = Button{};
+        m_checkButton.Content(box_value(nw::Word(L"UpdateCheckNow")));
+        m_checkButton.VerticalAlignment(VerticalAlignment::Center);
+        AutomationProperties::SetAutomationId(m_checkButton, L"UpdateCheckNow");
+        m_checkButton.Click([](auto&&, auto&&)
+        {
+            if (auto updater = nw::Updater::Get())
+            {
+                updater->CheckNow();
+            }
+        });
+        Grid::SetColumn(m_checkButton, 1);
+        line.Children().Append(m_checkButton);
+        rows.Children().Append(line);
+        ShowUpdates();
+    }
+
+    void SettingsView::ShowUpdates()
+    {
+        auto updater = nw::Updater::Get();
+        if (!updater || !m_updateNote || !m_checkButton)
+        {
+            return;
+        }
+        auto const& state = updater->State();
+        hstring note;
+        switch (state.phase)
+        {
+        case nw::UpdatePhase::Checking: note = nw::Word(L"UpdateChecking"); break;
+        case nw::UpdatePhase::UpToDate: note = nw::Word(L"UpdateUpToDate"); break;
+        case nw::UpdatePhase::Available: note = nw::Word(L"UpdateAvailableTitle", state.version); break;
+        case nw::UpdatePhase::Downloading: note = nw::Word(L"UpdateDownloading", state.version); break;
+        case nw::UpdatePhase::Installing: note = nw::Word(L"UpdateInstalling", state.version); break;
+        case nw::UpdatePhase::Failed: note = hstring{ state.problem }; break;
+        default: break;
+        }
+        m_updateNote.Text(note);
+        m_updateNote.Visibility(note.empty() ? Visibility::Collapsed : Visibility::Visible);
+        auto busy = state.phase == nw::UpdatePhase::Checking || state.phase == nw::UpdatePhase::Downloading
+            || state.phase == nw::UpdatePhase::Installing;
+        m_checkButton.IsEnabled(!busy);
     }
 
     void SettingsView::AddStartup(StackPanel const& rows)

@@ -57,15 +57,17 @@ $env:NW_TEST_CODE = $account.code
 & (Join-Path $PSScriptRoot 'tests\Live.ps1') -Platform $Platform -Configuration $Configuration
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# Run Windows Hello and startup tests if a stand-in test build exists (automated tests
-# cannot answer real Windows Hello prompts or safely touch the real user Run key).
+# Run Windows Hello, startup and update tests if a stand-in test build exists (automated tests
+# cannot answer real Windows Hello prompts, safely touch the real user Run key, or update for real).
 if (Test-Path (Join-Path $PSScriptRoot "$Platform\$Configuration-standins\NativeWarden\NativeWarden.exe")) {
     & (Join-Path $PSScriptRoot 'tests\Hello.ps1') -Platform $Platform -Configuration $Configuration
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & (Join-Path $PSScriptRoot 'tests\Startup.ps1') -Platform $Platform -Configuration $Configuration
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & (Join-Path $PSScriptRoot 'tests\Update.ps1') -Platform $Platform -Configuration $Configuration
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
-    Write-Host 'Skipping Windows Hello and Startup tests: no stand-in build found.'
+    Write-Host 'Skipping Windows Hello, Startup and Update tests: no stand-in build found.'
 }
 
 # Run auto-type tests last because they create additional logins in the test account.

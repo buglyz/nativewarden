@@ -112,6 +112,12 @@ namespace winrt::NativeWarden::implementation
         // Start-at-sign-in toggle backed by Windows Startup settings (Registry or StartupTask).
         void AddStartup(Microsoft::UI::Xaml::Controls::StackPanel const& rows);
         void ShowStartup();
+        // The version, Check for updates, and what the last check found; see Updater.h.
+        void AddUpdates(Microsoft::UI::Xaml::Controls::StackPanel const& rows);
+        void ShowUpdates();
+        Microsoft::UI::Xaml::Controls::Button m_checkButton{ nullptr };
+        Microsoft::UI::Xaml::Controls::TextBlock m_updateNote{ nullptr };
+        uint32_t m_followingUpdates{ 0 };
         Microsoft::UI::Xaml::Controls::ToggleSwitch m_startupSwitch{ nullptr };
         Microsoft::UI::Xaml::Controls::TextBlock m_startupNote{ nullptr };
         Microsoft::UI::Xaml::Controls::HyperlinkButton m_startupLink{ nullptr };

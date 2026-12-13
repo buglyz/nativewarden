@@ -15,10 +15,12 @@
 #include "Desktop.h"
 #include "Hello.h"
 #include "Layout.h"
+#include "Updater.h"
 #include "Words.h"
 
 using namespace winrt;
 using namespace Microsoft::UI::Xaml;
+using namespace Microsoft::UI::Xaml::Automation;
 using namespace Microsoft::UI::Xaml::Controls;
 using namespace Microsoft::UI::Xaml::Input;
 
@@ -30,6 +32,154 @@ namespace winrt::NativeWarden::implementation
         if (m_core)
         {
             m_core->Unfollow(m_following);
+        }
+        if (auto updater = nw::Updater::Get())
+        {
+            updater->Unfollow(m_followingUpdates);
+        }
+    }
+
+    void MainWindow::FollowUpdates()
+    {
+        if (auto updater = nw::Updater::Get())
+        {
+            m_followingUpdates = updater->Follow([this] { ShowUpdate(); });
+            ShowUpdate();
+        }
+    }
+
+    void MainWindow::ShowUpdate()
+    {
+        auto updater = nw::Updater::Get();
+        if (!updater)
+        {
+            return;
+        }
+        auto const& state = updater->State();
+        auto bar = UpdateBar();
+        auto failedInstalling = state.phase == nw::UpdatePhase::Failed && !state.whileChecking;
+        auto shows = state.noticed
+            && (state.phase == nw::UpdatePhase::Available || state.phase == nw::UpdatePhase::Downloading
+                || state.phase == nw::UpdatePhase::Installing || failedInstalling);
+        if (!shows)
+        {
+            bar.IsOpen(false);
+            m_updateShows.reset();
+            m_updateProgress = nullptr;
+            return;
+        }
+        auto phase = static_cast<int>(state.phase);
+        // While downloading, only the progress moves.
+        if (m_updateShows == phase && state.phase == nw::UpdatePhase::Downloading)
+        {
+            if (m_updateProgress)
+            {
+                m_updateProgress.Value(state.progress * 100);
+            }
+            return;
+        }
+        m_updateShows = phase;
+        m_updateProgress = nullptr;
+        bar.ActionButton(nullptr);
+        bar.Content(nullptr);
+        bar.Message({});
+        auto act = [](wchar_t const* word, wchar_t const* id)
+        {
+            Button button;
+            button.Content(box_value(nw::Word(word)));
+            button.Style(nw::Styled(L"AccentButtonStyle"));
+            AutomationProperties::SetAutomationId(button, id);
+            button.Click([](auto&&, auto&&)
+            {
+                if (auto updater = nw::Updater::Get())
+                {
+                    updater->Install();
+                }
+            });
+            return button;
+        };
+        switch (state.phase)
+        {
+        case nw::UpdatePhase::Available:
+        {
+            auto installs = updater->InstallsItself();
+            bar.Severity(InfoBarSeverity::Informational);
+            bar.Title(nw::Word(L"UpdateAvailableTitle", state.version));
+            bar.Message(nw::Word(installs ? L"UpdateAvailableMessage" : L"UpdateAvailableFromZip"));
+            bar.IsClosable(true);
+            bar.ActionButton(act(installs ? L"UpdateNow" : L"UpdateDownload", L"UpdateNow"));
+            StackPanel links;
+            links.Orientation(Orientation::Horizontal);
+            links.Margin(Thickness{ -12, 0, 0, 8 });
+            if (installs)
+            {
+                HyperlinkButton whatsNew;
+                whatsNew.Content(box_value(nw::Word(L"UpdateWhatsNew")));
+                AutomationProperties::SetAutomationId(whatsNew, L"UpdateWhatsNew");
+                whatsNew.Click([](auto&&, auto&&)
+                {
+                    if (auto updater = nw::Updater::Get())
+                    {
+                        updater->OpenPage();
+                    }
+                });
+                links.Children().Append(whatsNew);
+            }
+            HyperlinkButton skip;
+            skip.Content(box_value(nw::Word(L"UpdateSkip")));
+            AutomationProperties::SetAutomationId(skip, L"UpdateSkip");
+            skip.Click([](auto&&, auto&&)
+            {
+                if (auto updater = nw::Updater::Get())
+                {
+                    updater->Skip();
+                }
+            });
+            links.Children().Append(skip);
+            bar.Content(links);
+            break;
+        }
+        case nw::UpdatePhase::Downloading:
+        {
+            bar.Severity(InfoBarSeverity::Informational);
+            bar.Title(nw::Word(L"UpdateDownloading", state.version));
+            bar.IsClosable(false);
+            ProgressBar progress;
+            progress.Maximum(100);
+            progress.Value(state.progress * 100);
+            progress.Margin(Thickness{ 0, 0, 0, 12 });
+            AutomationProperties::SetAutomationId(progress, L"UpdateProgress");
+            m_updateProgress = progress;
+            bar.Content(progress);
+            break;
+        }
+        case nw::UpdatePhase::Installing:
+        {
+            bar.Severity(InfoBarSeverity::Informational);
+            bar.Title(nw::Word(L"UpdateInstalling", state.version));
+            bar.IsClosable(false);
+            ProgressBar progress;
+            progress.IsIndeterminate(true);
+            progress.Margin(Thickness{ 0, 0, 0, 12 });
+            bar.Content(progress);
+            break;
+        }
+        default:
+            bar.Severity(InfoBarSeverity::Error);
+            bar.Title(nw::Word(L"UpdateFailedTitle"));
+            bar.Message(state.problem);
+            bar.IsClosable(true);
+            bar.ActionButton(act(L"UpdateTryAgain", L"UpdateTryAgain"));
+            break;
+        }
+        bar.IsOpen(true);
+    }
+
+    void MainWindow::OnUpdateClosed(InfoBar const&, Windows::Foundation::IInspectable const&)
+    {
+        if (auto updater = nw::Updater::Get())
+        {
+            updater->Later();
         }
     }
 

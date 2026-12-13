@@ -122,6 +122,8 @@ Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\app.nativewarden"; Fl
 
 [Run]
 Filename: "{app}\NativeWarden.exe"; Description: "{cm:LaunchProgram,NativeWarden}"; Flags: nowait postinstall skipifsilent
+; The app's updater runs this installer silently with /RELAUNCH=1, after which the app starts again.
+Filename: "{app}\NativeWarden.exe"; Flags: nowait; Check: WantsRelaunch
 
 [Code]
 // Checks whether `FileName` is currently executing by testing for an exclusive lock.
@@ -138,23 +140,45 @@ begin
   end;
 end;
 
-// Gracefully terminates any running instance of this installation (including one running
-// in the system tray with no window) via `--quit`, then waits for its executable to unlock.
-procedure EndTheApp(const Folder: String);
+// Whether the app's updater asked for the app to be started again once installed.
+function WantsRelaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+// Waits up to 15 seconds for `FileName` to stop running.
+procedure WaitUntilFree(const FileName: String);
 var
-  Exe: String;
-  ResultCode: Integer;
   Waited: Integer;
 begin
-  Exe := Folder + '\NativeWarden.exe';
-  if not FileExists(Exe) then
-    exit;
-  Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Waited := 0;
-  while (Waited < 15000) and IsRunningFrom(Exe) do
+  while (Waited < 15000) and IsRunningFrom(FileName) do
   begin
     Sleep(250);
     Waited := Waited + 250;
+  end;
+end;
+
+// Gracefully terminates any running instance of this installation (including one running
+// in the system tray with no window) via `--quit`, and an `nw` agent started from it via
+// `nw agent stop`, then waits for both executables to unlock.
+procedure EndTheApp(const Folder: String);
+var
+  Exe: String;
+  Cli: String;
+  ResultCode: Integer;
+begin
+  Exe := Folder + '\NativeWarden.exe';
+  Cli := Folder + '\bin\nw.exe';
+  if FileExists(Exe) then
+  begin
+    Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    WaitUntilFree(Exe);
+  end;
+  if FileExists(Cli) and IsRunningFrom(Cli) then
+  begin
+    Exec(Cli, 'agent stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    WaitUntilFree(Cli);
   end;
 end;
 

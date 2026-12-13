@@ -1298,4 +1298,70 @@
   <data name="AskPasswordConfirm" xml:space="preserve">
     <value>Continue</value>
   </data>
+  <data name="SettingsUpdates" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="SettingUpdateChecks" xml:space="preserve">
+    <value>Check for updates automatically</value>
+  </data>
+  <data name="SettingUpdateChecksDescription" xml:space="preserve">
+    <value>Asks GitHub once a day for a newer version. Nothing is downloaded until you choose to update.</value>
+  </data>
+  <data name="UpdateVersion" xml:space="preserve">
+    <value>NativeWarden {0}</value>
+  </data>
+  <data name="UpdateCheckNow" xml:space="preserve">
+    <value>Check for updates</value>
+  </data>
+  <data name="UpdateChecking" xml:space="preserve">
+    <value>Checking for updates…</value>
+  </data>
+  <data name="UpdateUpToDate" xml:space="preserve">
+    <value>You have the latest version.</value>
+  </data>
+  <data name="UpdateCheckFailed" xml:space="preserve">
+    <value>Couldn't check for updates. {0}</value>
+  </data>
+  <data name="UpdateListUntrusted" xml:space="preserve">
+    <value>Couldn't check for updates: the update list could not be verified.</value>
+  </data>
+  <data name="UpdateAvailableTitle" xml:space="preserve">
+    <value>NativeWarden {0} is available</value>
+  </data>
+  <data name="UpdateAvailableMessage" xml:space="preserve">
+    <value>Update now to install it. NativeWarden restarts when it's done.</value>
+  </data>
+  <data name="UpdateAvailableFromZip" xml:space="preserve">
+    <value>Download it from the release page to replace this copy.</value>
+  </data>
+  <data name="UpdateNow" xml:space="preserve">
+    <value>Update now</value>
+  </data>
+  <data name="UpdateDownload" xml:space="preserve">
+    <value>Download</value>
+  </data>
+  <data name="UpdateWhatsNew" xml:space="preserve">
+    <value>What's new</value>
+  </data>
+  <data name="UpdateSkip" xml:space="preserve">
+    <value>Skip this version</value>
+  </data>
+  <data name="UpdateDownloading" xml:space="preserve">
+    <value>Downloading NativeWarden {0}…</value>
+  </data>
+  <data name="UpdateInstalling" xml:space="preserve">
+    <value>Installing NativeWarden {0}. NativeWarden will restart.</value>
+  </data>
+  <data name="UpdateFailedTitle" xml:space="preserve">
+    <value>The update couldn't be installed</value>
+  </data>
+  <data name="UpdateDownloadFailed" xml:space="preserve">
+    <value>The download failed. {0}</value>
+  </data>
+  <data name="UpdateNotGenuine" xml:space="preserve">
+    <value>The download didn't match the release and was discarded.</value>
+  </data>
+  <data name="UpdateTryAgain" xml:space="preserve">
+    <value>Try again</value>
+  </data>
 </root>

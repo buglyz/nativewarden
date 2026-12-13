@@ -20,6 +20,8 @@ namespace winrt::NativeWarden::implementation
         void Follow(std::shared_ptr<nw::Core> core);
         // Displays an error when the core fails to open.
         void ShowCoreProblem(std::wstring const& problem);
+        // Shows the updater's notice of a newer version, as it changes; see Updater.h.
+        void FollowUpdates();
 
         void OnSearchChanged(Microsoft::UI::Xaml::Controls::AutoSuggestBox const&, Microsoft::UI::Xaml::Controls::AutoSuggestBoxTextChangedEventArgs const&);
         void OnFind(Microsoft::UI::Xaml::Input::KeyboardAccelerator const&, Microsoft::UI::Xaml::Input::KeyboardAcceleratorInvokedEventArgs const&);
@@ -29,6 +31,7 @@ namespace winrt::NativeWarden::implementation
         void OnLock(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnTitleBarLaidOut(Windows::Foundation::IInspectable const&, Windows::Foundation::IInspectable const&);
         void OnKeyDown(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&);
+        void OnUpdateClosed(Microsoft::UI::Xaml::Controls::InfoBar const&, Windows::Foundation::IInspectable const&);
 
     private:
         // Aligns the title-bar search box directly above the VaultPage item list.
@@ -66,6 +69,12 @@ namespace winrt::NativeWarden::implementation
         std::wstring m_askedOf;
         // Timer for retrying dialogs when another ContentDialog is already displayed.
         Microsoft::UI::Dispatching::DispatcherQueueTimer m_askAgain{ nullptr };
+
+        void ShowUpdate();
+        uint32_t m_followingUpdates{ 0 };
+        // What the update notice shows now, and its progress bar while downloading.
+        std::optional<int> m_updateShows;
+        Microsoft::UI::Xaml::Controls::ProgressBar m_updateProgress{ nullptr };
 
         std::shared_ptr<nw::Core> m_core;
         uint32_t m_following{ 0 };

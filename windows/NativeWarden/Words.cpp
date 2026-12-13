@@ -601,6 +601,7 @@ namespace nw
         case NW_SETTING_AUTOTYPE: return Word(L"SettingAutotype");
         case NW_SETTING_BROWSER: return Word(L"SettingBrowser");
         case NW_SETTING_BROWSER_FILLS_AT_ONCE: return Word(L"SettingBrowserFillsAtOnce");
+        case NW_SETTING_UPDATE_CHECKS: return Word(L"SettingUpdateChecks");
         }
         return {};
     }
@@ -615,6 +616,7 @@ namespace nw
         case NW_SETTING_WEBSITE_ICONS: return Word(L"SettingWebsiteIconsDescription");
         case NW_SETTING_SSH_AGENT: return Word(L"SettingSshAgentDescription");
         case NW_SETTING_SSH_AGENT_ASK: return Word(L"SettingSshAgentAskDescription");
+        case NW_SETTING_UPDATE_CHECKS: return Word(L"SettingUpdateChecksDescription");
         default: break;
         }
         return {};
@@ -635,6 +637,7 @@ namespace nw
         case NW_SETTING_AUTOTYPE: return L"\uE765";
         case NW_SETTING_BROWSER: return L"\uE774";
         case NW_SETTING_BROWSER_FILLS_AT_ONCE: return L"\uE945";
+        case NW_SETTING_UPDATE_CHECKS: return L"\uE777";
         default: break;
         }
         return {};

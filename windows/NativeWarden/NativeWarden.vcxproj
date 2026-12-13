@@ -208,6 +208,7 @@
     <ClInclude Include="TypingPanel.h" />
     <ClInclude Include="TypingPicker.h" />
     <ClInclude Include="Tray.h" />
+    <ClInclude Include="Updater.h" />
     <ClInclude Include="ItemRow.h" />
     <ClInclude Include="Words.h" />
     <ClInclude Include="LoginPage.xaml.h">
@@ -260,6 +261,7 @@
     <ClCompile Include="TypingPanel.cpp" />
     <ClCompile Include="TypingPicker.cpp" />
     <ClCompile Include="Tray.cpp" />
+    <ClCompile Include="Updater.cpp" />
     <ClCompile Include="ItemRow.cpp" />
     <ClCompile Include="Words.cpp" />
     <ClCompile Include="LoginPage.xaml.cpp">

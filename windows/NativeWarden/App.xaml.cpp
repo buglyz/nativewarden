@@ -6,6 +6,7 @@
 #include "Desktop.h"
 #include "Startup.h"
 #include "Tray.h"
+#include "Updater.h"
 #include "Words.h"
 
 #include <winrt/Microsoft.UI.Windowing.h>
@@ -85,6 +86,12 @@ namespace winrt::NativeWarden::implementation
             // Reviewing a browser save offer opens the item editor in the main window,
             // so bring the main window forward when requested.
             m_save = std::make_unique<nw::SavePanel>(m_core, [this] { ShowWindow(); });
+            // A copy from GitHub Releases finds and installs new versions; the installer it
+            // runs waits for this copy to quit.
+            if (nw::Updater::Start(m_core, [this] { Quit(); }))
+            {
+                shown->FollowUpdates();
+            }
             nw::WhenTypingShortcutPressed([this] { TypingShortcutPressed(); });
             m_following = m_core->Follow([this]
             {

@@ -12,6 +12,7 @@
     <Grid x:Name="Root" KeyDown="OnKeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.KeyboardAccelerators>
@@ -95,8 +96,11 @@
                 </StackPanel>
             </TitleBar.RightHeader>
         </TitleBar>
+        <!-- A newer version of the app, from the updater (Updater.h); see MainWindow::ShowUpdate. -->
+        <InfoBar x:Name="UpdateBar" Grid.Row="1" IsOpen="False" Margin="12,0,12,8"
+                 AutomationProperties.AutomationId="UpdateBar" CloseButtonClick="OnUpdateClosed" />
         <!-- Active screen determined by core state; see MainWindow::Update. -->
-        <ContentControl x:Name="Screen" Grid.Row="1" IsTabStop="False"
+        <ContentControl x:Name="Screen" Grid.Row="2" IsTabStop="False"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
     </Grid>
 </Window>
