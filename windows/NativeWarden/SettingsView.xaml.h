@@ -30,7 +30,20 @@ namespace winrt::NativeWarden::implementation
         enum class Category { None, Account, General, Security, Browsers, AutoType, SshAgent };
 
         void Update();
+        // Replaces every control on the page. Used when the page changes, or when its layout
+        // depends on a setting that changed (see Layout); otherwise Refresh suffices.
         void Rebuild();
+        // Brings the page's controls up to date with the core's settings without replacing
+        // them, so the others do not flicker and the one being changed keeps the focus.
+        void Refresh();
+        // What a page's layout depends on beyond its category, such as whether the SSH agent's
+        // setup is shown; the page is rebuilt only when this changes.
+        std::wstring Layout();
+        // Whether another program holds the Auto-Type shortcut while Auto-Type is on.
+        bool TypingShortcutIsTaken();
+        std::wstring m_layout;
+        // How each control built from a setting shows the core's current value; see Refresh.
+        std::vector<std::function<void()>> m_refreshes;
         // Navigates between the category list and a category page with a slide transition.
         void Show(Category category);
         // Completes navigation by rebuilding for `category` and optionally sliding in
@@ -128,6 +141,8 @@ namespace winrt::NativeWarden::implementation
         std::shared_ptr<nw::Core> m_core;
         uint32_t m_following{ 0 };
         bool m_showsGenerator{ false };
+        // True while building or refreshing, so controls set from the core's values do not
+        // send them back.
         bool m_isBuilding{ false };
         bool m_hasBuilt{ false };
         uint64_t m_revision{ 0 };

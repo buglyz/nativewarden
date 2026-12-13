@@ -802,7 +802,7 @@ Invoke-Test $Platform $Configuration {
     Open-Settings 'Security'
     Select-Chosen 'Setting0' '15 minutes'
     Wait-Until 'lock timeout persisted' { (Get-WrittenSettings).lock_timeout_secs -eq 900 } 10
-    Wait-Until 'Security page rebuilt with new timeout' { (Find 'Setting0') -and (Get-Chosen 'Setting0') -eq '15 minutes' } 10
+    Wait-Until 'Security page shows the new timeout' { (Find 'Setting0') -and (Get-Chosen 'Setting0') -eq '15 minutes' } 10
 
     Step 'using the standalone Password Generator page'
     Assert-True (-not (Find 'GeneratorExample')) 'generator not embedded inside Settings'
@@ -841,8 +841,15 @@ Invoke-Test $Platform $Configuration {
     Open-Settings 'General'
     Wait-Until 'General settings' { Find 'Setting3' } 10
     Assert-True (Test-Ticked 'Setting3') 'website icons enabled by default'
+    $tray = Need 'Setting12'
+    $icons = Need 'Setting3'
     Invoke-Pressed 'Setting3'
     Wait-Until 'website_icons=false persisted' { (Get-WrittenSettings).website_icons -eq $false } 10
+    # Changing a setting updates the page in place: replacing every control made them all flicker.
+    Wait-Until 'website icons switch off' { -not (Test-Ticked 'Setting3') } 10
+    Assert-True ([Windows.Automation.Automation]::Compare($icons, (Need 'Setting3'))) 'the switch changed is kept, not replaced'
+    Assert-True ([Windows.Automation.Automation]::Compare($tray, (Need 'Setting12'))) 'the other switches are kept, not replaced'
+    Assert-True (Test-Ticked 'Setting12') 'the tray icon switch still shows on'
     Select-Listed 'Places' 'All items' $aPlace
     Wait-Until 'vault view restored' { Test-Shown 'Items' } 10
     Wait-Until 'row favicons hidden' { -not (Find 'RowIcon') } 10

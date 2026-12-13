@@ -4,6 +4,8 @@
 #include "SettingsView.g.cpp"
 #endif
 
+#include <algorithm>
+
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
 
@@ -157,9 +159,13 @@ namespace winrt::NativeWarden::implementation
                 // updates itself, so we only regenerate the preview password here.
                 ShowAnotherPassword();
             }
-            else
+            else if (Layout() != m_layout)
             {
                 Rebuild();
+            }
+            else
+            {
+                Refresh();
             }
         }
         // Core decides whether logging out is currently allowed.
@@ -412,6 +418,8 @@ namespace winrt::NativeWarden::implementation
     {
         m_isBuilding = true;
         Rows().Children().Clear();
+        m_refreshes.clear();
+        m_layout = Layout();
         m_example = nullptr;
         // Drop references to controls belonging to the previous page.
         m_helloSwitch = nullptr;
@@ -435,6 +443,62 @@ namespace winrt::NativeWarden::implementation
         }
         m_isBuilding = false;
         m_hasBuilt = true;
+    }
+
+    void SettingsView::Refresh()
+    {
+        m_isBuilding = true;
+        for (auto const& refresh : m_refreshes)
+        {
+            refresh();
+        }
+        m_isBuilding = false;
+        ShowShortcutButton();
+        // Its note depends on whether NativeWarden keeps a tray icon.
+        ShowStartup();
+    }
+
+    std::wstring SettingsView::Layout()
+    {
+        if (!m_core || m_showsGenerator)
+        {
+            return {};
+        }
+        std::wstring layout;
+        switch (m_category)
+        {
+        case Category::Browsers:
+            // A row for each site never offered for saving.
+            if (!nw::IsPackage())
+            {
+                for (auto const& site : m_core->NeverSavedSites())
+                {
+                    layout += site;
+                    layout += L'\n';
+                }
+            }
+            break;
+        case Category::AutoType:
+            // The warning that another program holds the shortcut, which names it.
+            if (TypingShortcutIsTaken())
+            {
+                layout = std::to_wstring(m_core->TypingShortcut());
+            }
+            break;
+        case Category::SshAgent:
+            // The agent's address and setup, shown while it is on.
+            layout = m_core->Setting(NW_SETTING_SSH_AGENT) != 0 ? L"agent" : L"";
+            break;
+        default:
+            break;
+        }
+        return layout;
+    }
+
+    bool SettingsView::TypingShortcutIsTaken()
+    {
+        // Registering a shortcut NativeWarden already holds does nothing.
+        return m_core->Setting(NW_SETTING_AUTOTYPE) != 0 && !nw::ListenForTypingShortcut(true, m_core->TypingShortcut());
     }
 
     void SettingsView::BuildHome()
@@ -752,6 +816,14 @@ namespace winrt::NativeWarden::implementation
                     m_core->SetSetting(setting, sender.as<ToggleSwitch>().IsOn() ? 1 : 0);
                 }
             });
+            m_refreshes.push_back([this, box, setting]
+            {
+                auto isOn = m_core->Setting(setting) != 0;
+                if (box.IsOn() != isOn)
+                {
+                    box.IsOn(isOn);
+                }
+            });
             Grid::SetColumn(box, 1);
             line.Children().Append(box);
         }
@@ -780,6 +852,15 @@ namespace winrt::NativeWarden::implementation
                     m_core->SetSetting(setting, (*values)[at]);
                 }
             });
+            m_refreshes.push_back([this, box, setting, values]
+            {
+                auto found = std::find(values->begin(), values->end(), m_core->Setting(setting));
+                auto at = found == values->end() ? -1 : static_cast<int32_t>(found - values->begin());
+                if (box.SelectedIndex() != at)
+                {
+                    box.SelectedIndex(at);
+                }
+            });
             Grid::SetColumn(box, 1);
             line.Children().Append(box);
         }
@@ -793,7 +874,7 @@ namespace winrt::NativeWarden::implementation
         rows.Children().Append(divider);
 
         // Sites added via "Never for this site" in the save-login prompt. Removing one
-        // updates core settings and triggers a rebuild.
+        // updates core settings, and the page is rebuilt without it (see Layout).
         StackPanel block;
         block.Padding(Thickness{ TextStart, 12, 16, 12 });
         block.Spacing(8);
@@ -1201,9 +1282,8 @@ namespace winrt::NativeWarden::implementation
         AutomationProperties::SetAutomationId(how, L"SettingAutotypeNote");
         rows.Children().Append(how);
 
-        // Warn if another app already registered this global hotkey (no-op if we own it).
-        auto isOn = m_core->Setting(NW_SETTING_AUTOTYPE) != 0;
-        if (isOn && !nw::ListenForTypingShortcut(true, shortcut))
+        // Warn if another app already registered this global hotkey.
+        if (TypingShortcutIsTaken())
         {
             InfoBar taken;
             taken.Severity(InfoBarSeverity::Warning);
