@@ -320,6 +320,7 @@ extension Setting {
         case .browser: String(localized: "Allow browser extension to fill logins")
         case .browserFillsAtOnce:
             String(localized: "Auto-fill single match immediately")
+        case .updateChecks: String(localized: "Check for updates automatically")
         }
     }
 

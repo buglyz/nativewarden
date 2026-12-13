@@ -63,6 +63,8 @@ enum Setting: CaseIterable, Sendable {
     /// Whether the browser extension auto-fills immediately when exactly one login matches the
     /// active page.
     case browserFillsAtOnce
+    /// Whether builds that update themselves check for new versions on their own.
+    case updateChecks
 }
 
 /// Confirmation policy for SSH agent signing requests.

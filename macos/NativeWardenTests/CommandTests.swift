@@ -41,6 +41,18 @@ final class CommandTests: XCTestCase {
         }
     }
 
+    func testCheckForUpdatesIsInTheAppMenuBelowAbout() throws {
+        // Where Mac apps that update themselves put it, and only in builds that do.
+        let appMenu = try XCTUnwrap(MainMenu.make().items.first?.submenu)
+        let titles = appMenu.items.map(\.title)
+        XCTAssertEqual(titles.prefix(2), ["About NativeWarden", "Check for Updates…"])
+        XCTAssertEqual(appMenu.items[1].action, #selector(AppDelegate.checkForUpdates(_:)))
+        // Sparkle is not started in tests, so there is nothing to check with and it is disabled.
+        let stage = Stage(core: try makeCore(in: self))
+        defer { stage.close() }
+        XCTAssertFalse(stage.offers(#selector(AppDelegate.checkForUpdates(_:))))
+    }
+
     func testNoTwoMenuCommandsShareAShortcut() {
         var seen: [String: String] = [:]
         for (name, item) in commands(in: MainMenu.make()) where !item.keyEquivalent.isEmpty {

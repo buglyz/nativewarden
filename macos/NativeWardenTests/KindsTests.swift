@@ -537,6 +537,15 @@ final class KindsTests: XCTestCase {
         XCTAssertEqual(browser.state, .off)
         XCTAssertFalse(atOnce.isEnabled)
 
+        // Update checks start on, and the checkbox is the core's setting.
+        let updates = try XCTUnwrap(find("settings.updateChecks", as: NSButton.self))
+        XCTAssertEqual(updates.state, .on)
+        XCTAssertEqual(core.setting(.updateChecks).value, 1)
+        updates.performClick(nil)
+        XCTAssertEqual(core.setting(.updateChecks).value, 0)
+        core.set(.updateChecks, to: 1)
+        XCTAssertEqual(updates.state, .on)
+
         // Disabling website icons clears icon hostnames from vault items.
         icons.performClick(nil)
         XCTAssertEqual(core.setting(.websiteIcons).value, 0)
@@ -570,7 +579,7 @@ final class KindsTests: XCTestCase {
         for name in [
             "settings.websiteIcons", "settings.lockWhenAway", "settings.statusIcon",
             "settings.sshAgent", "settings.openAtLogin", "settings.browser",
-            "settings.browserFillsAtOnce",
+            "settings.browserFillsAtOnce", "settings.updateChecks",
         ] {
             XCTAssertEqual(find(name, as: NSButton.self)?.isEnabled, false, name)
         }

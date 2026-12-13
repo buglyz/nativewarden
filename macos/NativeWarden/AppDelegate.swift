@@ -32,6 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSUserInterfaceValidat
     private(set) var fillUnlocker: FillUnlocker?
     /// Last `settingsRevision` applied to shell-level settings (such as the menu bar icon).
     private var appliedSettings: UInt64?
+    #if NW_UPDATES
+        /// Finds and installs new versions; absent in builds a store updates.
+        private(set) var updates: Updates?
+    #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // NativeWarden is a single-window app; disable automatic window tabbing before building
@@ -42,6 +46,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSUserInterfaceValidat
             // Host the local agent so the `nw` CLI and the desktop app share one unlocked vault.
             let core = try Core(hostsAgent: true)
             start(with: core)
+            #if NW_UPDATES
+                // Whether to check is read before the vault is unlocked, so checks run either way.
+                let updates = Updates(checksAutomatically: core.setting(.updateChecks).value != 0)
+                updates.comeForward = { [weak self] in self?.comeForward() }
+                self.updates = updates
+            #endif
             // Bring the app forward and into the Dock when an SSH signing request arrives.
             mainWindow?.sshRequests?.comeForward = { [weak self] in self?.comeForward() }
             NotificationCenter.default.addObserver(
@@ -189,6 +199,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSUserInterfaceValidat
         guard let core, appliedSettings != core.snapshot.settingsRevision else { return false }
         appliedSettings = core.snapshot.settingsRevision
         statusItem.setVisible(core.setting(.statusIcon).value != 0)
+        #if NW_UPDATES
+            updates?.checksAutomatically(core.setting(.updateChecks).value != 0)
+        #endif
         return true
     }
 
@@ -311,6 +324,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSUserInterfaceValidat
     }
 
     // MARK: Commands
+
+    @objc func checkForUpdates(_ sender: Any?) {
+        #if NW_UPDATES
+            updates?.checkNow()
+        #endif
+    }
 
     @objc func showMainWindow(_ sender: Any?) {
         show(mainWindow)
@@ -534,6 +553,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSUserInterfaceValidat
         let menuItem = item as? NSMenuItem
         // Update dynamic menu item states and titles.
         switch item.action {
+        case #selector(checkForUpdates(_:)):
+            #if NW_UPDATES
+                return updates?.canCheck ?? false
+            #else
+                return false
+            #endif
         case #selector(showScope(_:)):
             if let menuItem, Self.menuScopes.indices.contains(menuItem.tag) {
                 let isShown =

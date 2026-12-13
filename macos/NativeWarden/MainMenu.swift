@@ -11,6 +11,11 @@ enum MainMenu {
         app.addItem(
             withTitle: String(localized: "About \(name)"),
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        #if NW_UPDATES
+            app.addItem(
+                withTitle: String(localized: "Check for Updates…"),
+                action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
+        #endif
         app.addItem(.separator())
         app.addItem(
             withTitle: String(localized: "Settings…"),

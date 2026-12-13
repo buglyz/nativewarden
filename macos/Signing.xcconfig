@@ -53,3 +53,14 @@ NW_AUTOFILL_ENTITLEMENTS = $(NW_AUTOFILL_ENTITLEMENTS_$(NW_AUTOFILL))
 // below is only seen if a build bypasses the pre-build script.
 MARKETING_VERSION = unknown
 #include? "Version.detected.xcconfig"
+// The build number is the version too, which is how Sparkle tells a newer release from this one.
+CURRENT_PROJECT_VERSION = $(MARKETING_VERSION)
+
+// Builds from GitHub Releases update themselves with Sparkle (NativeWarden/Updates.swift). A build
+// for the Mac App Store, which updates its apps itself, sets NW_UPDATES = NO.
+NW_UPDATES = YES
+NW_UPDATES_CONDITION_YES = NW_UPDATES
+NW_UPDATES_CONDITION_NO =
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(NW_UPDATES_CONDITION_$(NW_UPDATES))
+// The public half of the Ed25519 key that updates are signed with, Sparkle's SUPublicEDKey.
+NW_UPDATE_PUBLIC_KEY = NOT_YET_SET

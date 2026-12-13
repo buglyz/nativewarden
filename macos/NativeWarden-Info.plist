@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged with the keys Xcode generates. Sparkle reads these: see NativeWarden/Updates.swift. -->
+	<!-- The update list, always that of the latest release. -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/hronro/nativewarden/releases/latest/download/appcast.xml</string>
+	<!-- The public half of the Ed25519 key updates are signed with: NW_UPDATE_PUBLIC_KEY in Signing.xcconfig. -->
+	<key>SUPublicEDKey</key>
+	<string>$(NW_UPDATE_PUBLIC_KEY)</string>
+	<!-- The list must be signed as well as each download, so an old version cannot be offered as new. -->
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<!-- Checks are on unless the user turns them off (the core's update_checks), without Sparkle asking first. -->
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<!-- Nothing is downloaded until the user chooses to update. -->
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+</dict>
+</plist>

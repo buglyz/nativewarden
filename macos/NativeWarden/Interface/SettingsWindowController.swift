@@ -100,6 +100,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     private var shownNeverSites: [String]?
     private var popUps: [Setting: NSPopUpButton] = [:]
     private let iconsBox = NSButton()
+    private let updatesBox = NSButton()
     private let statusBox = NSButton()
     private let awayBox = NSButton()
     private let loginBox = NSButton()
@@ -195,7 +196,15 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
             Self.padded(column([iconsBox, iconsNote], spacing: 6)),
             chosen(.syncInterval),
         ])
-        panes[.general] = column([presence, vault], spacing: 14)
+        #if NW_UPDATES
+            box(updatesBox, for: .updateChecks, action: #selector(updatesToggled))
+            let updatesNote = note(
+                String(localized: "Asks GitHub once a day for a newer version. Nothing is downloaded until you choose to update."))
+            let updates = CardView(rows: [Self.padded(column([updatesBox, updatesNote], spacing: 6))])
+            panes[.general] = column([presence, vault, updates], spacing: 14)
+        #else
+            panes[.general] = column([presence, vault], spacing: 14)
+        #endif
 
         // MARK: Security
 
@@ -526,7 +535,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         }
         shownRevision = snapshot.settingsRevision
         shownCanChange = canChange
-        for box in [iconsBox, statusBox, awayBox, sshBox, browserBox] {
+        for box in [iconsBox, updatesBox, statusBox, awayBox, sshBox, browserBox] {
             box.isEnabled = canChange
         }
 
@@ -541,6 +550,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
             popUp.isEnabled = canChange
         }
         iconsBox.state = core.setting(.websiteIcons).value != 0 ? .on : .off
+        updatesBox.state = core.setting(.updateChecks).value != 0 ? .on : .off
         let answersBrowsers = core.setting(.browser).value != 0
         browserBox.state = answersBrowsers ? .on : .off
         browserOnceBox.state = core.setting(.browserFillsAtOnce).value != 0 ? .on : .off
@@ -718,6 +728,10 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
 
     @objc private func iconsToggled() {
         core.set(.websiteIcons, to: iconsBox.state == .on ? 1 : 0)
+    }
+
+    @objc private func updatesToggled() {
+        core.set(.updateChecks, to: updatesBox.state == .on ? 1 : 0)
     }
 
     @objc private func browserToggled() {

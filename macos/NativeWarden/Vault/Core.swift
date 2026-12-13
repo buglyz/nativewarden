@@ -1385,6 +1385,7 @@ extension Setting {
             case .autotype: NW_SETTING_AUTOTYPE
             case .browser: NW_SETTING_BROWSER
             case .browserFillsAtOnce: NW_SETTING_BROWSER_FILLS_AT_ONCE
+            case .updateChecks: NW_SETTING_UPDATE_CHECKS
             }
         return setting.rawValue
     }

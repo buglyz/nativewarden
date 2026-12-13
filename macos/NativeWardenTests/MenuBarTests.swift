@@ -92,6 +92,8 @@ final class MenuBarTests: XCTestCase {
         XCTAssertNotNil(setting("settings.statusIcon", as: NSButton.self))
         XCTAssertNotNil(setting("settings.websiteIcons", as: NSButton.self))
         XCTAssertNotNil(setting("settings.syncInterval", as: NSPopUpButton.self))
+        // Builds that update themselves offer to turn checking off, on the General page.
+        XCTAssertNotNil(setting("settings.updateChecks", as: NSButton.self))
         XCTAssertNil(setting("settings.lockTimeout", as: NSPopUpButton.self))
         XCTAssertNil(setting("settings.browser", as: NSButton.self))
         XCTAssertNil(setting("settings.autotype", as: NSButton.self))
