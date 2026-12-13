@@ -64,10 +64,22 @@ jobs:
   browser:
     uses: ./.github/workflows/build-browser.yml
 
+  # The signed update lists the apps check for new versions: appcast.xml for the macOS app's
+  # Sparkle and update.json for the Windows app. See build-update-lists.yml.
+  update-lists:
+    needs: [build, windows-x64, windows-arm64]
+    uses: ./.github/workflows/build-update-lists.yml
+    with:
+      macos-sha256: ${{ needs.build.outputs.sha256 }}
+      x64-installer-sha256: ${{ needs.windows-x64.outputs.sha256-installer }}
+      arm64-installer-sha256: ${{ needs.windows-arm64.outputs.sha256-installer }}
+    secrets:
+      UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+
   # Publish the GitHub Release only after all checks, builds, and macOS notarization pass.
   release:
     name: Publish GitHub Release
-    needs: [checks, build, windows-x64, windows-arm64, cli-linux-x86_64, cli-linux-aarch64, browser]
+    needs: [checks, build, windows-x64, windows-arm64, cli-linux-x86_64, cli-linux-aarch64, browser, update-lists]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -99,6 +111,10 @@ jobs:
         with:
           name: browser-extension
           path: browser
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: update-lists
+          path: updates
 
       # Verify each downloaded artifact against the SHA-256 emitted by its build job.
       - name: Verify macOS disk image digest
@@ -179,6 +195,22 @@ jobs:
           $FIREFOX  nativewarden-$VERSION-firefox.zip
           EOF
 
+      # Verify the signed update lists.
+      - name: Verify update list digests
+        env:
+          APPCAST: ${{ needs.update-lists.outputs.sha256-appcast }}
+          UPDATE: ${{ needs.update-lists.outputs.sha256-update }}
+        run: |
+          if [ -z "$APPCAST" ] || [ -z "$UPDATE" ]; then
+            echo "::error::The update lists job did not output their SHA-256 digests."
+            exit 1
+          fi
+          cd updates
+          sha256sum --check --strict <<EOF
+          $APPCAST  appcast.xml
+          $UPDATE  update.json
+          EOF
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -186,6 +218,7 @@ jobs:
         run: |
           gh release create "$TAG" NativeWarden.dmg windows/*.zip windows/*-setup.exe \
             cli/nw-*.tar.gz cli/nw-*.zip browser/nativewarden-*.zip \
+            updates/appcast.xml updates/update.json \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "NativeWarden ${TAG#v}"
 
   # After the GitHub Release is published, submit store-packaged extension zips to the Chrome

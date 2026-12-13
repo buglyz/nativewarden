@@ -244,7 +244,6 @@ jobs:
             -archivePath "$RUNNER_TEMP/NativeWarden.xcarchive" \
             ONLY_ACTIVE_ARCH=NO \
             MARKETING_VERSION="$VERSION" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY=- \
             DEVELOPMENT_TEAM=
@@ -268,7 +267,6 @@ jobs:
             -archivePath "$RUNNER_TEMP/NativeWarden.xcarchive" \
             ONLY_ACTIVE_ARCH=NO \
             MARKETING_VERSION="$VERSION" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="Developer ID Application" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \

@@ -73,3 +73,14 @@ jobs:
     with:
       sign: true
     secrets: inherit
+
+  # The update lists a release publishes, signed with a throwaway key, to try making them.
+  update-lists:
+    needs: [build, signed-build, windows-x64, windows-arm64]
+    if: ${{ !failure() && !cancelled() }}
+    uses: ./.github/workflows/build-update-lists.yml
+    with:
+      throwaway-key: true
+      macos-sha256: ${{ needs.build.outputs.sha256 || needs.signed-build.outputs.sha256 }}
+      x64-installer-sha256: ${{ needs.windows-x64.outputs.sha256-installer }}
+      arm64-installer-sha256: ${{ needs.windows-arm64.outputs.sha256-installer }}

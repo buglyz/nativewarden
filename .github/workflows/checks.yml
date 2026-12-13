@@ -141,7 +141,7 @@ jobs:
         working-directory: windows
         shell: pwsh
         run: ./tests/Offline.ps1 -Platform x64
-      # Verify the Windows Hello / Startup stand-in test configuration still compiles.
+      # Verify the stand-in test configuration (Windows Hello, Startup, Update) still compiles.
       - name: Build stand-in test variant
         working-directory: windows
         shell: pwsh

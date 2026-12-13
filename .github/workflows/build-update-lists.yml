@@ -1,0 +1,211 @@
+name: Build the update lists
+
+# Writes and signs the two update lists a release publishes, from that run's own builds:
+#
+# - appcast.xml, for the macOS app's Sparkle, by Sparkle's own generate_appcast: the disk image
+#   is signed, and so is the whole list (the app requires it, SURequireSignedFeed), with the
+#   release notes embedded so they are signed too;
+# - update.json, for the Windows app's updater, by .github/scripts/update-list.mjs: the version,
+#   its notes, and each installer's address, size and SHA-256, signed over its exact bytes.
+#
+# Both are signed with one Ed25519 key, whose base64 32-byte seed is the UPDATE_SIGNING_KEY
+# secret (Sparkle's `generate_keys -x` exports that form). A release first checks that its
+# public half is the one built into both apps, so no list is published that the apps would
+# refuse. On a push, the same lists are made with a throwaway key, to try making them.
+on:
+  workflow_call:
+    inputs:
+      throwaway-key:
+        description: Sign with a key made for the run instead of UPDATE_SIGNING_KEY, for trying.
+        type: boolean
+        default: false
+      macos-sha256:
+        description: SHA-256 of NativeWarden.dmg, from the macOS build.
+        type: string
+        required: true
+      x64-installer-sha256:
+        description: SHA-256 of the x64 installer, from the Windows build.
+        type: string
+        required: true
+      arm64-installer-sha256:
+        description: SHA-256 of the ARM64 installer, from the Windows build.
+        type: string
+        required: true
+      macos-artifact:
+        description: Name of the artifact holding NativeWarden.dmg.
+        type: string
+        default: nativewarden-macos
+    secrets:
+      UPDATE_SIGNING_KEY:
+        required: false
+    outputs:
+      sha256-appcast:
+        description: SHA-256 of appcast.xml.
+        value: ${{ jobs.lists.outputs.appcast }}
+      sha256-update:
+        description: SHA-256 of update.json.
+        value: ${{ jobs.lists.outputs.update }}
+
+permissions:
+  contents: read
+
+env:
+  SPARKLE_VERSION: "2.10.1"
+  SPARKLE_SHA256: "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
+
+jobs:
+  lists:
+    name: Update lists
+    # generate_appcast is a macOS program and mounts the disk image.
+    runs-on: macos-latest
+    outputs:
+      appcast: ${{ steps.digests.outputs.appcast }}
+      update: ${{ steps.digests.outputs.update }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history and tags, for the release notes.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+
+      - name: Work out the version
+        id: version
+        run: |
+          version=$(core/version.sh)
+          echo "text=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.macos-artifact }}
+          path: archives
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nativewarden-windows-x64
+          path: windows-x64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nativewarden-windows-arm64
+          path: windows-arm64
+
+      - name: Check that these are the files the builds made
+        env:
+          VERSION: ${{ steps.version.outputs.text }}
+          MACOS: ${{ inputs.macos-sha256 }}
+          X64: ${{ inputs.x64-installer-sha256 }}
+          ARM64: ${{ inputs.arm64-installer-sha256 }}
+        run: |
+          if [ -z "$MACOS" ] || [ -z "$X64" ] || [ -z "$ARM64" ]; then
+            echo "::error::The builds did not say what their files are."
+            exit 1
+          fi
+          # Only the disk image goes into the folder generate_appcast reads.
+          find archives -mindepth 1 ! -name NativeWarden.dmg -delete
+          shasum -a 256 --check --strict <<EOF
+          $MACOS  archives/NativeWarden.dmg
+          $X64  windows-x64/NativeWarden-$VERSION-windows-x64-setup.exe
+          $ARM64  windows-arm64/NativeWarden-$VERSION-windows-arm64-setup.exe
+          EOF
+
+      - name: Use a throwaway key
+        if: inputs.throwaway-key
+        run: |
+          key=$(node -e "const { generateKeyPairSync } = require('node:crypto'); const der = generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }); console.log(der.subarray(-32).toString('base64'))")
+          echo "::add-mask::$key"
+          echo "UPDATE_SIGNING_KEY=$key" >> "$GITHUB_ENV"
+
+      - name: Use the update signing key
+        if: ${{ !inputs.throwaway-key }}
+        env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The UPDATE_SIGNING_KEY secret is not set. See docs/development.md."
+            exit 1
+          fi
+          echo "UPDATE_SIGNING_KEY=$KEY" >> "$GITHUB_ENV"
+
+      # A list signed with any other key would be refused by every copy of the apps.
+      - name: Check that the apps trust this key
+        if: ${{ !inputs.throwaway-key }}
+        run: |
+          signs=$(node .github/scripts/update-list.mjs public-key)
+          mac=$(sed -n 's/^NW_UPDATE_PUBLIC_KEY = //p' macos/Signing.xcconfig)
+          windows=$(sed -n 's/.*constexpr char PublicKey\[\] = "\(.*\)";/\1/p' windows/NativeWarden/Updater.cpp)
+          echo "The key signs as $signs; the macOS app trusts $mac and the Windows app $windows."
+          if [ "$signs" != "$mac" ] || [ "$signs" != "$windows" ]; then
+            echo "::error::UPDATE_SIGNING_KEY is not the key the apps trust (NW_UPDATE_PUBLIC_KEY in macos/Signing.xcconfig, PublicKey in windows/NativeWarden/Updater.cpp)."
+            exit 1
+          fi
+
+      # The commits since the previous release, by their conventional-commit subjects, which
+      # is what the apps show in their update window.
+      - name: Write the release notes
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD^ 2>/dev/null || true)
+          {
+            echo "## What's changed"
+            echo
+            git log --no-merges --format='- %s' ${previous:+"$previous..HEAD"} | grep -v '^- release: ' | head -n 60
+          } > notes.md
+          cp notes.md archives/NativeWarden.md
+          cat notes.md
+
+      - name: Get Sparkle's tools
+        run: |
+          curl --fail --location --silent --show-error -o "$RUNNER_TEMP/sparkle.tar.xz" \
+            "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
+          echo "$SPARKLE_SHA256  $RUNNER_TEMP/sparkle.tar.xz" | shasum -a 256 --check --strict
+          mkdir "$RUNNER_TEMP/sparkle"
+          tar -xJf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
+
+      - name: Write appcast.xml
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          THROWAWAY: ${{ inputs.throwaway-key }}
+        run: |
+          printf '%s' "$UPDATE_SIGNING_KEY" | "$RUNNER_TEMP/sparkle/bin/generate_appcast" \
+            --ed-key-file - \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" \
+            --full-release-notes-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+            --embed-release-notes \
+            --maximum-deltas 0 \
+            -o appcast.xml archives
+          cat appcast.xml
+          # The list itself must be signed, and so must the disk image. generate_appcast signs
+          # the image only with the key the app trusts, which a throwaway key is not.
+          grep -q 'sparkle-signatures:' appcast.xml || { echo "::error::appcast.xml itself is not signed."; exit 1; }
+          if [ "$THROWAWAY" != true ]; then
+            grep -q 'sparkle:edSignature=' appcast.xml || { echo "::error::The disk image is not signed in appcast.xml."; exit 1; }
+          fi
+
+      - name: Write update.json
+        env:
+          VERSION: ${{ steps.version.outputs.text }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          at="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          node .github/scripts/update-list.mjs write \
+            --version "$VERSION" \
+            --page "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+            --notes notes.md \
+            --installer "x64=windows-x64/NativeWarden-$VERSION-windows-x64-setup.exe=$at/NativeWarden-$VERSION-windows-x64-setup.exe" \
+            --installer "arm64=windows-arm64/NativeWarden-$VERSION-windows-arm64-setup.exe=$at/NativeWarden-$VERSION-windows-arm64-setup.exe" \
+            --out update.json
+
+      - name: Say what was made
+        id: digests
+        run: |
+          echo "appcast=$(shasum -a 256 appcast.xml | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "update=$(shasum -a 256 update.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-lists
+          path: |
+            appcast.xml
+            update.json
+          if-no-files-found: error
