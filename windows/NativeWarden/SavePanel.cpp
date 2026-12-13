@@ -24,13 +24,12 @@ namespace nw
 {
     namespace
     {
-        // Panel width and min/max height in DIPs. Height adapts to the visible rows.
+        // Panel width and min/max height in DIPs, of the client area that holds the content
+        // (see PlaceClient). Height adapts to the visible rows.
         constexpr int Width = 340;
         constexpr int Least = 140;
         constexpr int Most = 320;
         constexpr int HeaderHeight = 40;
-        // Maximum horizontal border overhead.
-        constexpr int Edges = 2;
         // Fallback height increments used before the first XAML layout pass completes.
         constexpr int Line = 18;
         constexpr int Box = 44;
@@ -80,12 +79,11 @@ namespace nw
 
     std::optional<RECT> SavePanel::Frame() const
     {
-        RECT frame{};
-        if (!m_isShown || !GetWindowRect(Handle(), &frame))
+        if (!m_isShown)
         {
             return std::nullopt;
         }
-        return frame;
+        return ClientOf(Handle());
     }
 
     void SavePanel::Build()
@@ -346,14 +344,14 @@ namespace nw
 
     int SavePanel::Tall()
     {
-        // Measure the root content constrained to the interior width so wrapping matches
-        // the rendered panel and respects system text scaling.
+        // Measure the root content constrained to the panel's width so wrapping matches the
+        // rendered panel and respects system text scaling.
         auto wanted = 0;
         if (auto root = m_window.Content().try_as<FrameworkElement>())
         {
             try
             {
-                root.Measure(Windows::Foundation::Size{ static_cast<float>(Width - Edges), std::numeric_limits<float>::infinity() });
+                root.Measure(Windows::Foundation::Size{ static_cast<float>(Width), std::numeric_limits<float>::infinity() });
                 wanted = static_cast<int>(std::ceil(root.DesiredSize().Height));
             }
             catch (hresult_error const&)
@@ -385,11 +383,10 @@ namespace nw
         auto dots = static_cast<int>(GetDpiForWindow(Handle()));
         auto width = MulDiv(Width, dots, 96);
         auto height = MulDiv(Tall(), dots, 96);
-        auto size = m_window.AppWindow().Size();
-        if (size.Width != width || size.Height != height)
+        auto client = ClientOf(Handle());
+        if (client.right - client.left != width || client.bottom - client.top != height)
         {
-            auto at = m_window.AppWindow().Position();
-            m_window.AppWindow().MoveAndResize(Windows::Graphics::RectInt32{ at.X, at.Y, width, height });
+            PlaceClient(m_window.AppWindow(), Handle(), RECT{ client.left, client.top, client.left + width, client.top + height });
         }
     }
 
@@ -454,7 +451,7 @@ namespace nw
         {
             if (auto at = PlaceBeside(snapshot.SaveNear(), taken, Width, Tall(), Handle()))
             {
-                m_window.AppWindow().MoveAndResize(Windows::Graphics::RectInt32{ at->left, at->top, at->right - at->left, at->bottom - at->top });
+                PlaceClient(m_window.AppWindow(), Handle(), *at);
             }
         }
         else

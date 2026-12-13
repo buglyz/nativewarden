@@ -22,7 +22,8 @@ namespace nw
 {
     namespace
     {
-        // Dialog dimensions in DIPs for each auto-type stage.
+        // Dialog dimensions in DIPs for each auto-type stage, of the client area that holds the
+        // content (see PlaceClient).
         constexpr int Width = 580;
         int HeightFor(NwTypingStage stage, bool remembers)
         {
@@ -330,13 +331,9 @@ namespace nw
         auto const& area = described.rcWork;
         width = (std::min)(width, static_cast<int>(area.right - area.left));
         height = (std::min)(height, static_cast<int>(area.bottom - area.top));
-        Windows::Graphics::RectInt32 place{
-            area.left + (area.right - area.left - width) / 2,
-            area.top + (area.bottom - area.top - height) / 3,
-            width,
-            height,
-        };
-        m_window.AppWindow().MoveAndResize(place);
+        auto left = area.left + (area.right - area.left - width) / 2;
+        auto top = area.top + (area.bottom - area.top - height) / 3;
+        PlaceClient(m_window.AppWindow(), Handle(), RECT{ left, top, left + width, top + height });
     }
 
     void TypingPicker::ShowLogins(Snapshot const& snapshot)

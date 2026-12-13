@@ -23,7 +23,7 @@ namespace nw
 {
     namespace
     {
-        // Panel layout dimensions in DIPs.
+        // Panel layout dimensions in DIPs, of the client area that holds the content (see PlaceClient).
         constexpr int Width = 360;
         constexpr int HeaderHeight = 44;
         constexpr int RowHeight = 54;
@@ -230,8 +230,8 @@ namespace nw
         height = (std::min)(height, static_cast<int>(area.bottom - area.top));
         if (!isBeside)
         {
-            auto at = m_window.AppWindow().Position();
-            m_window.AppWindow().MoveAndResize(Windows::Graphics::RectInt32{ at.X, at.Y, width, height });
+            auto at = ClientOf(Handle());
+            PlaceClient(m_window.AppWindow(), Handle(), RECT{ at.left, at.top, at.left + width, at.top + height });
             return;
         }
         RECT beside{};
@@ -249,7 +249,7 @@ namespace nw
                 left = beside.left - gap - width;
             }
         }
-        m_window.AppWindow().MoveAndResize(Windows::Graphics::RectInt32{ left, top, width, height });
+        PlaceClient(m_window.AppWindow(), Handle(), RECT{ left, top, left + width, top + height });
     }
 
     void TypingPanel::ShowFields(Snapshot const& snapshot)

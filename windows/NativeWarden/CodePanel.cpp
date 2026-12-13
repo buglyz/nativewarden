@@ -22,7 +22,7 @@ namespace nw
 {
     namespace
     {
-        // Panel dimensions in DIPs.
+        // Panel dimensions in DIPs, of the client area that holds the content (see PlaceClient).
         constexpr int Width = 300;
         constexpr int Height = 168;
         constexpr int HeaderHeight = 40;
@@ -252,18 +252,17 @@ namespace nw
         // Place beside the filled fields (or the cursor if unknown), avoiding `taken`.
         if (auto at = PlaceBeside(fields, taken, Width, Height, Handle()))
         {
-            m_window.AppWindow().MoveAndResize(Windows::Graphics::RectInt32{ at->left, at->top, at->right - at->left, at->bottom - at->top });
+            PlaceClient(m_window.AppWindow(), Handle(), *at);
         }
     }
 
     std::optional<RECT> CodePanel::Frame() const
     {
-        RECT frame{};
-        if (!m_isShown || !GetWindowRect(Handle(), &frame))
+        if (!m_isShown)
         {
             return std::nullopt;
         }
-        return frame;
+        return ClientOf(Handle());
     }
 
     void CodePanel::ShowCode()

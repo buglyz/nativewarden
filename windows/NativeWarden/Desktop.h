@@ -1,5 +1,7 @@
 #pragma once
 
+#include <winrt/Microsoft.UI.Windowing.h>
+
 // Windows desktop integration helpers: main window handle, app icons, floating panel
 // positioning, file dialogs, and session/focus notifications.
 namespace nw
@@ -38,6 +40,15 @@ namespace nw
     // monitor (e.g., mixed-DPI mismatch), placement falls back to near the cursor.
     // `own` is used to choose a monitor if there is no foreground window.
     std::optional<RECT> PlaceBeside(std::optional<RECT> const& fields, std::optional<RECT> const& taken, int width, int height, HWND own);
+
+    // The client area of `window`, where a panel's content is drawn, in screen pixels.
+    RECT ClientOf(HWND window);
+    // Moves and sizes `window` so that its client area is `client` (in screen pixels). A
+    // window's bounds include the frame Windows puts around its client area, which can be
+    // invisible: a floating panel without a title bar still has an 8-pixel frame on the
+    // left, right, and bottom at 100% scale, so a panel sized as a whole to its content
+    // would cut the content off. Panels are therefore sized and placed by their client area.
+    void PlaceClient(winrt::Microsoft::UI::Windowing::AppWindow const& window, HWND handle, RECT const& client);
 
     // Displays the system Open or Save file dialog, returning std::nullopt if canceled.
     // ChooseWhereToSave() starts in `startingFolder` if provided and existing.

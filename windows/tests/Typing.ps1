@@ -240,6 +240,16 @@ function Find-WindowOf([string]$Id) {
     while ($shown -and [NwWindow]::GetParent([IntPtr]$shown.Current.NativeWindowHandle) -ne [IntPtr]::Zero) { $shown = $walker.GetParent($shown) }
     $shown
 }
+# The client area of the panel holding control $Id, in screen pixels: the panel as it is seen,
+# without the invisible frame Windows puts around a window's bounds.
+function Get-PanelArea([string]$Id) {
+    $handle = [IntPtr](Find-WindowOf $Id).Current.NativeWindowHandle
+    $inner = New-Object NwWindow+RECT
+    [void][NwWindow]::GetClientRect($handle, [ref]$inner)
+    $origin = New-Object NwWindow+POINT
+    [void][NwWindow]::ClientToScreen($handle, [ref]$origin)
+    New-Object System.Windows.Rect $origin.X, $origin.Y, $inner.Right, $inner.Bottom
+}
 function Save-WindowOf([string]$Id, [string]$Name) {
     if (-not $env:NW_RENDER_DIR) { return }
     $shown = Find-WindowOf $Id
@@ -646,7 +656,7 @@ try {
         # Verify CodePanel is positioned directly to the right of the fields without overlapping.
         $upper = (Find-InTarget 'user').Current.BoundingRectangle
         $lower = (Find-InTarget 'pass').Current.BoundingRectangle
-        $panel = (Find-WindowOf 'CodePanelCode').Current.BoundingRectangle
+        $panel = Get-PanelArea 'CodePanelCode'
         Write-Host "  fields: $([int]$upper.Left),$([int]$upper.Top) to $([int]$lower.Right),$([int]$lower.Bottom); CodePanel: $([int]$panel.Left),$([int]$panel.Top)"
         Assert-True ($panel.Left -ge $lower.Right -and $panel.Left -le $lower.Right + 60 * $enlarged) 'CodePanel sits to the right of fields'
         Assert-True ([Math]::Abs($panel.Top - $upper.Top) -le 40 * $enlarged) 'CodePanel aligns with top of fields'
@@ -728,7 +738,7 @@ try {
         Assert-True (-not (Find 'SavePanelWhat') -or -not (Test-Shown 'SavePanelWhat')) 'update summary hidden for new login'
         $upper = (Find-InTarget 'user').Current.BoundingRectangle
         $lower = (Find-InTarget 'pass').Current.BoundingRectangle
-        $panel = (Find-WindowOf 'SavePanelSite').Current.BoundingRectangle
+        $panel = Get-PanelArea 'SavePanelSite'
         $button = (Need 'SavePanelSave').Current.BoundingRectangle
         Write-Host "  fields: $([int]$upper.Left),$([int]$upper.Top) to $([int]$lower.Right),$([int]$lower.Bottom); SavePanel: $([int]$panel.Left),$([int]$panel.Top) ($([int]$panel.Width)x$([int]$panel.Height)); button height $([int]$button.Height), bottom offset $([int]($button.Bottom - $panel.Top))"
         Assert-True ($panel.Left -ge $lower.Right -and $panel.Left -le $lower.Right + 60 * $enlarged) 'SavePanel sits to the right of fields'
@@ -762,7 +772,7 @@ try {
         Assert-Equal (Get-Said 'SavePanelTitle') 'Update password?' 'Update title'
         Assert-True ((Get-Said 'SavePanelWhat') -like '*nw-typed.example* already has a different saved password.') "update summary: $(Get-Said 'SavePanelWhat')"
         Assert-Equal (Get-Said 'SavePanelSave') 'Update' 'Update button label'
-        $panel = (Find-WindowOf 'SavePanelSite').Current.BoundingRectangle
+        $panel = Get-PanelArea 'SavePanelSite'
         $button = (Need 'SavePanelSave').Current.BoundingRectangle
         Write-Host "  update SavePanel: $([int]$panel.Width)x$([int]$panel.Height); button height $([int]$button.Height), bottom offset $([int]($button.Bottom - $panel.Top))"
         Assert-True ($button.Top -ge $panel.Top -and $button.Height -ge 28 * $enlarged -and $panel.Bottom - $button.Bottom -ge 10 * $enlarged) 'Update button fits cleanly inside panel'
@@ -784,8 +794,8 @@ try {
         [void](Get-AskedAsBrowser (& $typed 'another@nw-typed.example' 'typed-third-3' 9))
         [void](Get-AskedAsBrowser (& $landed 9 $false))
         Wait-Until 'SavePanel visible beside CodePanel' { Test-Saving } 20
-        $code = (Find-WindowOf 'CodePanelCode').Current.BoundingRectangle
-        $panel = (Find-WindowOf 'SavePanelSite').Current.BoundingRectangle
+        $code = Get-PanelArea 'CodePanelCode'
+        $panel = Get-PanelArea 'SavePanelSite'
         Write-Host "  CodePanel: $([int]$code.Left),$([int]$code.Top) to $([int]$code.Right),$([int]$code.Bottom); SavePanel: $([int]$panel.Left),$([int]$panel.Top) to $([int]$panel.Right),$([int]$panel.Bottom)"
         Assert-True ($panel.Left -ge $code.Right -or $panel.Right -le $code.Left -or $panel.Top -ge $code.Bottom -or $panel.Bottom -le $code.Top) 'CodePanel and SavePanel do not overlap'
         Save-WindowOf 'SavePanelSite' 'save-panel-beside-code'
@@ -810,7 +820,7 @@ try {
         Assert-True (Test-Shown 'SavePanelPassword') 'master password input visible'
         Assert-True (-not (Test-Enabled 'SavePanelSave')) 'Update button disabled until password entered'
         Assert-True (-not (Find 'SavePanelWrong') -or -not (Test-Shown 'SavePanelWrong')) 'wrong-password hint initially hidden'
-        $panel = (Find-WindowOf 'SavePanelSite').Current.BoundingRectangle
+        $panel = Get-PanelArea 'SavePanelSite'
         $button = (Need 'SavePanelSave').Current.BoundingRectangle
         Write-Host "  reprompt SavePanel: $([int]$panel.Width)x$([int]$panel.Height); button height $([int]$button.Height), bottom offset $([int]($button.Bottom - $panel.Top))"
         Assert-True ($button.Top -ge $panel.Top -and $button.Height -ge 28 * $enlarged -and $panel.Bottom - $button.Bottom -ge 10 * $enlarged) 'Update button fits cleanly inside panel'
@@ -832,7 +842,7 @@ try {
         Assert-True (-not (Test-Enabled 'SavePanelSave')) 'Update disabled after clearing wrong password'
         Assert-True (-not (Find 'SavePanelProblem') -or -not (Test-Shown 'SavePanelProblem')) 'no duplicate error banner'
         Assert-Equal (& $nw get 'Typed guarded') 'guarded-first-1' 'Vault password unchanged'
-        $panel = (Find-WindowOf 'SavePanelSite').Current.BoundingRectangle
+        $panel = Get-PanelArea 'SavePanelSite'
         $button = (Need 'SavePanelSave').Current.BoundingRectangle
         Assert-True ($button.Height -ge 28 * $enlarged -and $panel.Bottom - $button.Bottom -ge 10 * $enlarged) 'Update button still fits after error expands panel'
         Save-WindowOf 'SavePanelSite' 'save-panel-password-wrong'
@@ -856,7 +866,7 @@ try {
         Wait-Until 'SavePanel visible' { Test-Saving } 20
         Assert-True ((Get-Said 'SavePanelEdit') -like 'Edit*') "Edit button label: $(Get-Said 'SavePanelEdit')"
         Assert-Equal (Get-Said 'SavePanelNever') 'Never for this site' 'Never button label'
-        $panel = (Find-WindowOf 'SavePanelSite').Current.BoundingRectangle
+        $panel = Get-PanelArea 'SavePanelSite'
         $never = (Need 'SavePanelNever').Current.BoundingRectangle
         $edit = (Need 'SavePanelEdit').Current.BoundingRectangle
         $button = (Need 'SavePanelSave').Current.BoundingRectangle

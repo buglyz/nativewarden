@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **Windows:** Turning a setting on or off no longer makes the other switches on the settings page flicker.
+- **Windows:** The floating panels for saving logins, verification codes, and Auto-Type no longer cut off the bottom of their contents, such as the Update button when updating a login protected by your master password.
 
 ## [0.1.1] - 2026-12-13
 

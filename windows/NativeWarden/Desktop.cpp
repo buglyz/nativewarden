@@ -458,6 +458,28 @@ namespace nw
         return RECT{ left, top, left + wideHere, top + tallHere };
     }
 
+    RECT ClientOf(HWND window)
+    {
+        RECT client{};
+        GetClientRect(window, &client);
+        POINT origin{ 0, 0 };
+        ClientToScreen(window, &origin);
+        return RECT{ origin.x, origin.y, origin.x + client.right, origin.y + client.bottom };
+    }
+
+    void PlaceClient(winrt::Microsoft::UI::Windowing::AppWindow const& window, HWND handle, RECT const& client)
+    {
+        // The frame is what lies between the window's bounds and its client area.
+        RECT outer{};
+        GetWindowRect(handle, &outer);
+        auto inner = ClientOf(handle);
+        auto left = client.left - (inner.left - outer.left);
+        auto top = client.top - (inner.top - outer.top);
+        auto right = client.right + (outer.right - inner.right);
+        auto bottom = client.bottom + (outer.bottom - inner.bottom);
+        window.MoveAndResize(winrt::Windows::Graphics::RectInt32{ left, top, right - left, bottom - top });
+    }
+
     std::optional<std::wstring> ChooseFileToOpen()
     {
         winrt::com_ptr<IFileOpenDialog> dialog;
