@@ -23,7 +23,7 @@ namespace
     constexpr wchar_t ListAddress[] = L"https://github.com/hronro/nativewarden/releases/latest/download/update.json";
     // The public half of the Ed25519 key update lists are signed with, the same key as the macOS
     // app's SUPublicEDKey (NW_UPDATE_PUBLIC_KEY in macos/Signing.xcconfig).
-    constexpr char PublicKey[] = "NOT_YET_SET";
+    constexpr char PublicKey[] = "B78foaSXKhqnaMNHKBLAaTUTWijcbaQGhDu6t03gw8M=";
     // Where Inno Setup records this app's installation for the current user.
     constexpr wchar_t InstalledKey[] =
         L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6F0B8A51-6B2B-4E0E-9C55-3D0B6E4E7F21}_is1";
