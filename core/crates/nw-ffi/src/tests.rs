@@ -3374,6 +3374,111 @@ fn a_vault_is_unlocked_with_the_devices_secret_through_the_c_abi() {
 }
 
 #[test]
+fn whether_updates_are_checked_is_a_setting_read_even_while_the_vault_is_closed() {
+    // On by default, and readable while logged out, when a shell schedules its first check.
+    let nobodys = Shell::new(false);
+    unsafe {
+        assert_eq!(
+            nw_app_setting(nobodys.app, NwSetting::UpdateChecks as u32),
+            1
+        )
+    };
+
+    // Changed with the vault open, and still believed once it is locked again.
+    let shell = Shell::open(false);
+    let value = || unsafe { nw_app_setting(shell.app, NwSetting::UpdateChecks as u32) };
+    assert_eq!(value(), 1);
+    unsafe { nw_app_set_setting(shell.app, NwSetting::UpdateChecks as u32, 0) };
+    assert_eq!(value(), 0);
+    let written: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(shell.dir.path().join("settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(written["update_checks"], false);
+    unsafe { nw_app_lock(shell.app) };
+    shell.until("lock screen", |snapshot| unsafe {
+        nw_snapshot_screen(snapshot) == NwScreen::Locked
+    });
+    assert_eq!(value(), 0);
+}
+
+#[test]
+fn an_update_list_is_read_only_when_it_is_authentic() {
+    // The list `.github/scripts/update-list.mjs` wrote with a test key; see `nw_core::update`.
+    const LIST: &[u8] = include_bytes!("../../nw-core/tests/vectors/update/update.json");
+    let key = c("GX9rI+FshTLGq8g4+s1ep4m+DHaykgM0A5v6iz02jWE=");
+    let mut problem = NwProblem::Internal;
+    unsafe {
+        let list = nw_update_list_read(
+            LIST.as_ptr(),
+            LIST.len(),
+            key.as_ptr(),
+            NwArchitecture::X64 as u32,
+            &mut problem,
+        );
+        assert!(!list.is_null());
+        assert_eq!(problem, NwProblem::None);
+        assert!(nw_update_list_newer(list));
+        assert_eq!(
+            string(nw_update_list_version(list)).as_deref(),
+            Some("9.8.7")
+        );
+        assert_eq!(
+            string(nw_update_list_page(list)).as_deref(),
+            Some("https://github.com/hronro/nativewarden/releases/tag/v9.8.7")
+        );
+        assert!(
+            string(nw_update_list_notes(list))
+                .unwrap()
+                .contains("Something better.")
+        );
+        assert!(
+            string(nw_update_list_installer_url(list))
+                .unwrap()
+                .ends_with("NativeWarden-9.8.7-windows-x64-setup.exe")
+        );
+        assert_eq!(nw_update_list_installer_size(list), 18);
+        assert_eq!(
+            string(nw_update_list_installer_sha256(list)).as_deref(),
+            Some("9343defecdcf916dfbc094bafd8c560ba81a8c686ea0f9792c894f82ca831453")
+        );
+        nw_update_list_free(list);
+
+        // Another key, a changed byte, an unknown architecture, and null inputs give nothing.
+        let other = c("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        let refused =
+            nw_update_list_read(LIST.as_ptr(), LIST.len(), other.as_ptr(), 0, &mut problem);
+        assert!(refused.is_null());
+        assert_ne!(problem, NwProblem::None);
+        let mut changed = LIST.to_vec();
+        let at = changed.iter().position(|byte| *byte == b'"').unwrap() + 20;
+        changed[at] = if changed[at] == b'A' { b'B' } else { b'A' };
+        assert!(
+            nw_update_list_read(
+                changed.as_ptr(),
+                changed.len(),
+                key.as_ptr(),
+                0,
+                &mut problem
+            )
+            .is_null()
+        );
+        assert!(
+            nw_update_list_read(LIST.as_ptr(), LIST.len(), key.as_ptr(), 7, &mut problem).is_null()
+        );
+        assert_eq!(problem, NwProblem::InvalidInput);
+        assert!(nw_update_list_read(ptr::null(), 0, key.as_ptr(), 0, ptr::null_mut()).is_null());
+        assert!(
+            nw_update_list_read(LIST.as_ptr(), LIST.len(), ptr::null(), 0, ptr::null_mut())
+                .is_null()
+        );
+        assert!(!nw_update_list_newer(ptr::null()));
+        assert!(nw_update_list_version(ptr::null()).is_null());
+        assert_eq!(nw_update_list_installer_size(ptr::null()), 0);
+        nw_update_list_free(ptr::null_mut());
+    }
+}
+
+#[test]
 fn whether_the_app_keeps_an_icon_in_the_menu_bar_is_a_setting_through_the_c_abi() {
     // Settings are read-only while logged out and return defaults.
     let nobodys = Shell::new(false);

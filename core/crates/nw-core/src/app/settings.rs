@@ -46,6 +46,8 @@ pub enum Setting {
     Browser,
     /// Auto-fill immediately when exactly one login matches the page (`0` or `1`).
     BrowserFillsAtOnce,
+    /// Check for new versions in the background, in builds that update themselves (`0` or `1`).
+    UpdateChecks,
 }
 
 /// Value type of a [`Setting`], used by clients to format labels and choose the right control.
@@ -80,7 +82,8 @@ impl Setting {
             | Setting::StatusIcon
             | Setting::Autotype
             | Setting::Browser
-            | Setting::BrowserFillsAtOnce => SettingKind::YesOrNo,
+            | Setting::BrowserFillsAtOnce
+            | Setting::UpdateChecks => SettingKind::YesOrNo,
             Setting::SshAgentAsk => SettingKind::SshAsk,
             Setting::GeneratorLength => SettingKind::Count,
         }
@@ -103,7 +106,8 @@ impl Setting {
             | Setting::StatusIcon
             | Setting::Autotype
             | Setting::Browser
-            | Setting::BrowserFillsAtOnce => &[0, 1],
+            | Setting::BrowserFillsAtOnce
+            | Setting::UpdateChecks => &[0, 1],
             Setting::SshAgentAsk => &[0, 1, 2],
             Setting::GeneratorLength => &[8, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 96, 128],
         }
@@ -128,6 +132,7 @@ impl Setting {
             Setting::Autotype => u64::from(settings.autotype),
             Setting::Browser => u64::from(settings.browser),
             Setting::BrowserFillsAtOnce => u64::from(settings.browser_fills_at_once),
+            Setting::UpdateChecks => u64::from(settings.update_checks),
         }
     }
 
@@ -155,6 +160,7 @@ impl Setting {
             Setting::Autotype => settings.autotype = value != 0,
             Setting::Browser => settings.browser = value != 0,
             Setting::BrowserFillsAtOnce => settings.browser_fills_at_once = value != 0,
+            Setting::UpdateChecks => settings.update_checks = value != 0,
         }
     }
 }

@@ -65,6 +65,7 @@
 mod asymmetric;
 pub mod cbor;
 mod cose;
+pub mod ed25519;
 mod error;
 mod format;
 mod kdf;

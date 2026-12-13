@@ -231,6 +231,9 @@ pub enum NwSetting {
     /// Auto-fill immediately when the browser extension finds a single matching login (0 or 1).
     /// Only applies while `NW_SETTING_BROWSER` is enabled.
     BrowserFillsAtOnce = 16,
+    /// Check for new versions in the background (0 or 1). Only builds that update themselves
+    /// show and use it; readable before the vault is unlocked. See `nw_update_list_read`.
+    UpdateChecks = 17,
 }
 
 /// Action to perform with an offered TOTP verification code. See `nw_app_take_code`.

@@ -99,12 +99,15 @@ pub struct Settings {
     /// Registrable domains (e.g., `example.com`) excluded from "save new login" prompts in the
     /// browser. Existing logins on those sites still trigger password update prompts. Kept sorted.
     pub browser_never_saves: Vec<String>,
+    /// Check for new versions in the background. Applies to builds that update themselves (the
+    /// apps from GitHub Releases); store and package-manager builds ignore it.
+    pub update_checks: bool,
 }
 
 impl Settings {
     /// Reads the subset of settings safe to consult before the vault is unlocked (`status_icon`,
-    /// `ssh_agent`, `autotype`, `autotype_shortcut`, and `browser`) without verifying the file's
-    /// signature. All other fields return defaults.
+    /// `ssh_agent`, `autotype`, `autotype_shortcut`, `browser`, and `update_checks`) without
+    /// verifying the file's signature. All other fields return defaults.
     ///
     /// Use `Core::settings` once unlocked to read the verified full settings or modify them.
     pub fn read(paths: &Paths) -> Result<Settings> {
@@ -134,6 +137,7 @@ impl Default for Settings {
             browser: false,
             browser_fills_at_once: true,
             browser_never_saves: Vec::new(),
+            update_checks: true,
         }
     }
 }
@@ -305,7 +309,9 @@ const SIGNATURE_KIND: &str = "v1.";
 /// Loads the limited set of pre-unlock settings before a verification key is available.
 ///
 /// Only listener/UI startup flags (`status_icon`, `ssh_agent`, `autotype`, `autotype_shortcut`,
-/// and `browser`) are read unverified—none of them expose vault data while the vault is locked.
+/// and `browser`) and `update_checks` are read unverified—none of them expose vault data while the
+/// vault is locked. Update checks run whether or not the vault is open; editing the file can only
+/// turn them on or off.
 /// Security-sensitive settings (auto-lock timeouts, SSH confirmation policy, password generator
 /// defaults) remain at their defaults until verified on unlock. Unreadable files fall back to
 /// defaults here and are flagged on unlock.
@@ -324,6 +330,7 @@ pub(crate) fn load_settings(paths: &Paths) -> Settings {
             |it| it.to_text(),
         ),
         browser: written.browser,
+        update_checks: written.update_checks,
         ..Settings::default()
     }
 }

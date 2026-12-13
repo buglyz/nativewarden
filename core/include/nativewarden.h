@@ -1058,6 +1058,11 @@ typedef enum NwSetting {
    * Only applies while `NW_SETTING_BROWSER` is enabled.
    */
   NW_SETTING_BROWSER_FILLS_AT_ONCE = 16,
+  /**
+   * Check for new versions in the background (0 or 1). Only builds that update themselves
+   * show and use it; readable before the vault is unlocked. See `nw_update_list_read`.
+   */
+  NW_SETTING_UPDATE_CHECKS = 17,
 } NwSetting;
 
 /**
@@ -1277,6 +1282,20 @@ typedef enum NwDraftPart {
 } NwDraftPart;
 
 /**
+ * Processor architecture whose installer an update list is read for.
+ */
+typedef enum NwArchitecture {
+  /**
+   * 64-bit x86 (x86_64 / AMD64).
+   */
+  NW_ARCHITECTURE_X64 = 0,
+  /**
+   * 64-bit ARM (AArch64).
+   */
+  NW_ARCHITECTURE_ARM64 = 1,
+} NwArchitecture;
+
+/**
  * Opaque handle to the NativeWarden app instance, its background runtime, and UI state.
  */
 typedef struct NwApp NwApp;
@@ -1313,6 +1332,11 @@ typedef struct NwFiller NwFiller;
  * Immutable snapshot of the current UI state. Read via `nw_snapshot_*` accessors.
  */
 typedef struct NwSnapshot NwSnapshot;
+
+/**
+ * An authentic update list, as read by `nw_update_list_read`. Free with `nw_update_list_free`.
+ */
+typedef struct NwUpdateList NwUpdateList;
 
 /**
  * Configuration passed to `nw_app_new`. Zero-initialize and populate any needed fields.
@@ -4848,6 +4872,107 @@ enum NwProblem nw_snapshot_typing_remember_problem(const struct NwSnapshot *snap
  * `snapshot` must be null or a valid, unfreed `NwSnapshot`.
  */
 const char *nw_snapshot_typing_remember_problem_message(const struct NwSnapshot *snapshot);
+
+/**
+ * Authenticates the update list in `document` (the `length` bytes of `update.json`) against
+ * `public_key` (the base64 Ed25519 public key built into the shell) and reads what it offers
+ * for `architecture` (an `NwArchitecture`), compared with this library's version.
+ *
+ * Returns null on failure, writing the reason to `problem` if non-null:
+ * `NW_PROBLEM_INTERNAL` when the signature does not verify, `NW_PROBLEM_UNSUPPORTED` for a newer
+ * list format or no installer for `architecture`, and `NW_PROBLEM_INVALID_INPUT` for anything
+ * malformed. Nothing in the list is trusted unless this returns non-null.
+ *
+ * # Safety
+ *
+ * `document` must be null or point to `length` readable bytes; `public_key` must be null or a
+ * NUL-terminated UTF-8 string; `problem` must be null or point to writable storage.
+ */
+struct NwUpdateList *nw_update_list_read(const uint8_t *document,
+                                         size_t length,
+                                         const char *public_key,
+                                         uint32_t architecture,
+                                         enum NwProblem *problem);
+
+/**
+ * Returns whether the list's version is newer than this library's, and so worth offering.
+ * False for null.
+ *
+ * # Safety
+ *
+ * `list` must be null or valid.
+ */
+bool nw_update_list_newer(const struct NwUpdateList *list);
+
+/**
+ * Returns the latest released version (three numbers), or null for null. Valid until
+ * `nw_update_list_free`.
+ *
+ * # Safety
+ *
+ * `list` must be null or valid.
+ */
+const char *nw_update_list_version(const struct NwUpdateList *list);
+
+/**
+ * Returns the release's page (an `https://` address), or null for null. Valid until
+ * `nw_update_list_free`.
+ *
+ * # Safety
+ *
+ * `list` must be null or valid.
+ */
+const char *nw_update_list_page(const struct NwUpdateList *list);
+
+/**
+ * Returns the release notes as Markdown (possibly empty), or null for null. Valid until
+ * `nw_update_list_free`.
+ *
+ * # Safety
+ *
+ * `list` must be null or valid.
+ */
+const char *nw_update_list_notes(const struct NwUpdateList *list);
+
+/**
+ * Returns the installer's download address (`https://`), or null for null. Valid until
+ * `nw_update_list_free`.
+ *
+ * # Safety
+ *
+ * `list` must be null or valid.
+ */
+const char *nw_update_list_installer_url(const struct NwUpdateList *list);
+
+/**
+ * Returns the installer's exact size in bytes, or 0 for null. A download of any other size
+ * must be discarded.
+ *
+ * # Safety
+ *
+ * `list` must be null or valid.
+ */
+uint64_t nw_update_list_installer_size(const struct NwUpdateList *list);
+
+/**
+ * Returns the installer's SHA-256 as 64 lowercase hexadecimal digits, or null for null. A
+ * download that hashes to anything else must be discarded, and the file that is run must be the
+ * one that was hashed. Valid until `nw_update_list_free`.
+ *
+ * # Safety
+ *
+ * `list` must be null or valid.
+ */
+const char *nw_update_list_installer_sha256(const struct NwUpdateList *list);
+
+/**
+ * Frees an `NwUpdateList` returned by `nw_update_list_read`. Null is ignored.
+ *
+ * # Safety
+ *
+ * `list` must be null or an unfreed pointer returned by `nw_update_list_read`.
+ */
+void nw_update_list_free(struct NwUpdateList *list);
 
 #ifdef __cplusplus
 }  // extern "C"

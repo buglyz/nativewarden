@@ -77,6 +77,8 @@ mod fill;
 mod save;
 mod typing;
 
+mod update;
+
 // Internal helpers and shared FFI types.
 mod convert;
 mod types;
@@ -99,6 +101,7 @@ pub use snapshot::*;
 pub use ssh::*;
 pub use types::*;
 pub use typing::*;
+pub use update::*;
 
 // ---------------------------------------------------------------------------------------------
 // Types

@@ -17,4 +17,4 @@ prefix_with_name = true
 [export]
 # Enum types passed as plain integers in function signatures (to avoid Rust UB on invalid
 # values) that still need to be exported to the C header.
-include = ["NwSetting", "NwSshSetup", "NwSshHostSetup", "NwCommand", "NwWanted", "NwDeviceAnswer", "NwSshAsk", "NwDraftPart"]
+include = ["NwSetting", "NwSshSetup", "NwSshHostSetup", "NwCommand", "NwWanted", "NwDeviceAnswer", "NwSshAsk", "NwDraftPart", "NwArchitecture"]

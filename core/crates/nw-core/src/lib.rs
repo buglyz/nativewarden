@@ -13,6 +13,7 @@
 //! - `write`: building vault mutation requests.
 //! - `send`: Bitwarden Sends (link-shared text and files outside the vault).
 //! - `totp`: TOTP verification codes, and `generator`: password generation.
+//! - `update`: reading the signed update list a release publishes.
 //! - `autofill`: matching logins to web pages and apps.
 //! - `icons`: fetching and caching website icons for logins.
 //! - `session`: state machine coordinating login, unlock, lock, sync, item CRUD, attachments,
@@ -48,6 +49,7 @@ mod store;
 #[doc(hidden)]
 pub mod testing;
 mod totp;
+pub mod update;
 mod write;
 
 pub use api::ServerUrls;

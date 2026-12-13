@@ -43,6 +43,7 @@ regex-lite = "0.1.9"
 testing = []
 
 [dev-dependencies]
+ed25519-dalek = { version = "3", default-features = false }
 nw-testkit = { workspace = true }
 serde_json.workspace = true
 tempfile = "3"
