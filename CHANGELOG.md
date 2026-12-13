@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Windows:** Turning a setting on or off no longer makes the other switches on the settings page flicker.
 - **Windows:** The floating panels for saving logins, verification codes, and Auto-Type no longer cut off the bottom of their contents, such as the Update button when updating a login protected by your master password.
+- **Windows:** At display scales above 100%, the Sync and Lock buttons sit next to the window's minimize, maximize, and close buttons instead of leaving a wide gap before them.
 
 ## [0.1.1] - 2026-12-13
 

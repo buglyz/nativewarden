@@ -36,6 +36,11 @@ namespace winrt::NativeWarden::implementation
     private:
         // Aligns the title-bar search box directly above the VaultPage item list.
         void PlaceSearch();
+        // Works around WinUI's TitleBar reserving the caption buttons' width in physical pixels
+        // rather than DIPs, which pushes the Sync and Lock buttons away from the caption buttons
+        // at display scales above 100% (microsoft/microsoft-ui-xaml#10344): sizes its padding
+        // columns for the current scale.
+        void FitTitleBar();
         // Shows or hides the search box depending on whether the vault list is visible.
         void ShowSearch(bool isOpen);
         void Update();

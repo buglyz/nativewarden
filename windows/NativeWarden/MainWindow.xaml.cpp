@@ -189,6 +189,10 @@ namespace winrt::NativeWarden::implementation
         // Use a custom title bar extending into the Mica backdrop.
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(AppTitleBar());
+        // The bar drags the window except where its parts take clicks. Work those areas out
+        // again after every layout, not only when the bar resizes: the Sync and Lock buttons
+        // appear on unlock, and FitTitleBar moves them, without the bar changing size.
+        AppTitleBar().AutoRefreshDragRegions(true);
         // Use the tall title bar so the search box fits comfortably and caption buttons
         // align vertically with the rest of the bar.
         AppWindow().TitleBar().PreferredHeightOption(Microsoft::UI::Windowing::TitleBarHeightOption::Tall);
@@ -314,7 +318,40 @@ namespace winrt::NativeWarden::implementation
 
     void MainWindow::OnTitleBarLaidOut(Windows::Foundation::IInspectable const&, Windows::Foundation::IInspectable const&)
     {
+        FitTitleBar();
         PlaceSearch();
+    }
+
+    void MainWindow::FitTitleBar()
+    {
+        auto bar = AppTitleBar();
+        if (!bar.XamlRoot() || Media::VisualTreeHelper::GetChildrenCount(bar) == 0)
+        {
+            return;
+        }
+        auto root = Media::VisualTreeHelper::GetChild(bar, 0).try_as<FrameworkElement>();
+        if (!root)
+        {
+            return;
+        }
+        auto scale = bar.XamlRoot().RasterizationScale();
+
+        // The window reports the room its caption buttons take in physical pixels.
+        auto insets = AppWindow().TitleBar();
+        auto isLeftToRight = bar.FlowDirection() == FlowDirection::LeftToRight;
+        auto fit = [&](wchar_t const* name, int inset)
+        {
+            if (auto column = root.FindName(name).try_as<ColumnDefinition>())
+            {
+                auto wanted = inset / scale;
+                if (std::abs(column.Width().Value - wanted) > 0.5)
+                {
+                    column.Width(GridLengthHelper::FromPixels(wanted));
+                }
+            }
+        };
+        fit(L"LeftPaddingColumn", isLeftToRight ? insets.LeftInset() : insets.RightInset());
+        fit(L"RightPaddingColumn", isLeftToRight ? insets.RightInset() : insets.LeftInset());
     }
 
     void MainWindow::PlaceSearch()
