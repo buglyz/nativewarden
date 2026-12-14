@@ -32,7 +32,7 @@
 //   at once, and to answering a vault search.
 //
 // When `NW_TEST_SERVER`, `NW_TEST_PLAIN_EMAIL`, and `NW_TEST_PLAIN_PASSWORD` name a test
-// account (see docs/browser-extension.md#benchmark), both extensions log in to it and keep the
+// account (see browser/README.md#benchmark), both extensions log in to it and keep the
 // vault unlocked, as they are normally used. `nw` runs a local agent in a scratch data
 // directory and answers the extension as its native messaging host; Bitwarden logs in through
 // a self-signed HTTPS proxy, since it refuses plain-HTTP servers. Without an account,

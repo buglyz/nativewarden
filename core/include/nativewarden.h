@@ -1050,7 +1050,7 @@ typedef enum NwSetting {
   NW_SETTING_AUTOTYPE = 14,
   /**
    * Enable browser extension integration and native messaging registration (0 or 1). See
-   * `docs/browser-extension.md`.
+   * `browser/README.md`.
    */
   NW_SETTING_BROWSER = 15,
   /**

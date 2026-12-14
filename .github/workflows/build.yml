@@ -106,7 +106,7 @@ jobs:
             echo "Both provisioning profiles found; enabling AutoFill extension."
           elif [ -z "$PROVISIONING_PROFILE_APP" ] && [ -z "$PROVISIONING_PROFILE_AUTOFILL" ]; then
             echo "AUTOFILL=NO" >> "$GITHUB_ENV"
-            echo "::notice::No AutoFill provisioning profiles configured; building without AutoFill. See docs/macos.md."
+            echo "::notice::No AutoFill provisioning profiles configured; building without AutoFill. See macos/README.md."
           else
             echo "::error::Only one of PROVISIONING_PROFILE_APP and PROVISIONING_PROFILE_AUTOFILL is set; AutoFill requires both."
             missing=1

@@ -15,7 +15,7 @@ nw add Mail --username me@example.com --generate --uri https://mail.example
 nw add Visa --type card --set cardholder="A. Holder" --set exp-year=2031 --number-stdin
 nw add Server --type ssh-key   # generates a new key; --private-key-stdin imports an existing one
 nw ssh-agent on                # let ssh and git use vault SSH keys (see below)
-nw browser on                  # enable browser extension integration (see docs/browser-extension.md)
+nw browser on                  # enable browser extension integration (see browser/README.md)
 nw edit Mail --password-stdin --add-uri https://webmail.example
 nw rm Mail                     # moves to trash; `nw restore Mail` restores it
 nw attachment Papers           # lists attachments; add a filename to download one
@@ -175,7 +175,7 @@ All local data lives in one directory: `~/Library/Application Support/nativeward
 
 - `account.json`: Session tokens and your user keys, still encrypted under your master key.
 - `vault.json`: Local cache of your vault, stored encrypted exactly as received from the server.
-- `settings.json`: Optional signed settings file containing `lock_timeout_secs` (default 3600; 0 disables), `lock_when_away` (default true; lock on sleep, screen lock, or user switch), `sync_interval_secs` (default 3600; 0 disables automatic sync), `clear_clipboard_secs` (default 90; 0 disables), `website_icons` (default true), `ssh_agent` (default false), `ssh_agent_ask` (`always`, `until_locked`, or `never`; default `always`), `generator` (`length`, `lowercase`, `uppercase`, `digits`, `symbols`, `avoid_ambiguous`), `status_icon` (default true; keep a menu bar/tray icon when closed), `update_checks` (default true; desktop apps from GitHub Releases check for a newer version; see [updates](development.md#updates)), `autotype` (default false), and `autotype_shortcut` (default `ctrl+alt+b`; see [Auto-Type](typing.md#auto-type)). Desktop apps update this file immediately from Settings, and `nw settings set` updates any field using dot notation (e.g., `nw settings set generator.length 24`).
+- `settings.json`: Optional signed settings file containing `lock_timeout_secs` (default 3600; 0 disables), `lock_when_away` (default true; lock on sleep, screen lock, or user switch), `sync_interval_secs` (default 3600; 0 disables automatic sync), `clear_clipboard_secs` (default 90; 0 disables), `website_icons` (default true), `ssh_agent` (default false), `ssh_agent_ask` (`always`, `until_locked`, or `never`; default `always`), `generator` (`length`, `lowercase`, `uppercase`, `digits`, `symbols`, `avoid_ambiguous`), `status_icon` (default true; keep a menu bar/tray icon when closed), `update_checks` (default true; desktop apps from GitHub Releases check for a newer version; see [updates](../docs/development.md#updates)), `autotype` (default false), and `autotype_shortcut` (default `ctrl+alt+b`; see [Auto-Type](../docs/typing.md#auto-type)). Desktop apps update this file immediately from Settings, and `nw settings set` updates any field using dot notation (e.g., `nw settings set generator.length 24`).
 
   **Settings can only be changed while the vault is unlocked.** Auto-lock timeout, clipboard clearing, SSH agent approval rules, and password generator options belong to the vault owner, so changes (including disabling biometric unlock) are rejected while locked or logged out. Desktop apps hide Settings until unlocked, and `nw` prompts to unlock before reading or writing settings.
 
@@ -185,6 +185,6 @@ All local data lives in one directory: `~/Library/Application Support/nativeward
 - `icons/`: Cached website favicons (refreshed monthly). Cached files are encrypted with a key derived from your user key and named using a keyed hash of the hostname, hiding which sites are cached while locked. Logging out deletes this directory.
 - `device-unlock.json`: Created only when biometric device unlock is enabled. Stores your user key wrapped with a device-bound secret plus the metadata needed to derive it again. Disabling device unlock or logging out deletes it.
 
-Your master password is never saved to disk. Without it, local files cannot be decrypted—with the single opt-in exception of [Touch ID / Apple Watch](macos.md#touch-id-and-apple-watch) (or Windows Hello), which delegates unwrapping to the device's hardware security module after biometric verification.
+Your master password is never saved to disk. Without it, local files cannot be decrypted—with the single opt-in exception of [Touch ID / Apple Watch](../macos/README.md#touch-id-and-apple-watch) (or Windows Hello), which delegates unwrapping to the device's hardware security module after biometric verification.
 
 When website icons are enabled, desktop apps fetch favicons from your server's icon service (`icons.bitwarden.net` for bitwarden.com, or your self-hosted server), which reveals login hostnames to that service. Setting `"website_icons": false` disables all icon requests. Non-public addresses (IP addresses, single-label hostnames, `.local`, `.onion`, `.i2p`, etc.) are never queried. The CLI never fetches icons.

@@ -34,8 +34,8 @@ Because modifier keys held down during a row shortcut would interfere with typed
 
 Many websites ask for username and password on one page and the two-step verification code on the next—after the auto-fill UI has already closed. Whenever NativeWarden fills a login that has a TOTP secret and no verification code field was filled, the desktop app opens a small floating panel next to the filled fields:
 
-- after [the browser extension](browser-extension.md#the-browser-extension) fills a login on a page with no one-time-code input, and
-- on macOS, after [AutoFill](macos.md#autofill) fills a username and password.
+- after [the browser extension](../browser/README.md#the-browser-extension) fills a login on a page with no one-time-code input, and
+- on macOS, after [AutoFill](../macos/README.md#autofill) fills a username and password.
 
 The panel displays the account name, the live TOTP code formatted in two halves with a countdown ring, and updates automatically when the code rolls over. It offers two actions: **Copy** (copies to clipboard with the same sensitive-data handling and auto-clear timer as other copied secrets) and **Type** (types the code at the current cursor position in whichever window is focused). Like Auto-Type, the panel never steals focus, and both actions have temporary keyboard shortcuts using your Auto-Type modifiers plus `V` to type and `C` to copy (e.g., `Ctrl+Alt+V` / `Ctrl+Alt+C` on Windows, `⌃⌥V` / `⌃⌥C` on macOS).
 
@@ -49,7 +49,7 @@ Offer lifecycle, timeout, and shortcuts are controlled by the core identically o
 
 ## Prompting to save typed logins
 
-When save detection is enabled in [the browser extension](browser-extension.md#the-browser-extension), submitting a login that a website accepts—and that differs from what is currently in your vault—triggers a floating prompt from the desktop app. It uses the same non-activating floating panel style and positioning rules as the verification code panel so it never interrupts your browsing. It displays **Save this login?** or **Update the password?**, the site, the username, and a primary confirmation button. It has no keyboard shortcuts so you can click it or ignore it safely. If a verification code panel is visible at the same time, the two panels position clear of each other.
+When save detection is enabled in [the browser extension](../browser/README.md#the-browser-extension), submitting a login that a website accepts—and that differs from what is currently in your vault—triggers a floating prompt from the desktop app. It uses the same non-activating floating panel style and positioning rules as the verification code panel so it never interrupts your browsing. It displays **Save this login?** or **Update the password?**, the site, the username, and a primary confirmation button. It has no keyboard shortcuts so you can click it or ignore it safely. If a verification code panel is visible at the same time, the two panels position clear of each other.
 
 For brand-new logins, the panel also offers **Edit…** and **Never for this site**. **Edit…** opens the pre-filled login inside the desktop app's item editor and brings the app forward (switching out of Settings on Windows if open); it is only available when no other item is currently being edited, and closing the editor without saving discards the draft. **Never for this site** adds the registrable domain to your excluded sites list in Settings.
 

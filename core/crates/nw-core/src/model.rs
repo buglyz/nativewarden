@@ -470,7 +470,7 @@ pub struct Item {
     #[serde(default)]
     pub revised: Option<u64>,
     /// Whether the item requires master password reprompt before revealing secrets.
-    /// The CLI does not enforce reprompt; see `docs/command-line.md`.
+    /// The CLI does not enforce reprompt; see `cli/README.md`.
     #[serde(default)]
     pub reprompt: bool,
     /// Previous passwords for this item, newest first.

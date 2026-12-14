@@ -32,7 +32,7 @@ DEVELOPMENT_TEAM =
 //     NW_APP_PROFILE = <name or UUID of the profile for app.nativewarden>
 //     NW_AUTOFILL_PROFILE = <name or UUID of the profile for app.nativewarden.autofill>
 //
-// See docs/macos.md for profile setup instructions.
+// See macos/README.md for profile setup instructions.
 NW_AUTOFILL = NO
 NW_APP_PROFILE =
 NW_AUTOFILL_PROFILE =

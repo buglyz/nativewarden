@@ -240,7 +240,7 @@ jobs:
 
   # After the GitHub Release is published, submit store-packaged extension zips to the Chrome
   # Web Store and Firefox Add-ons for store review. See "Publishing to browser stores" in
-  # docs/browser-extension.md. Failures here leave the GitHub Release intact and can be re-run.
+  # browser/README.md. Failures here leave the GitHub Release intact and can be re-run.
   chrome-web-store:
     name: Submit to Chrome Web Store
     needs: [release, browser]

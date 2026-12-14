@@ -17,7 +17,7 @@ NativeWarden is free and open source. It is an unofficial client and is not crea
 - **SSH agent for `ssh` and `git`.** Optionally let `ssh` and `git` authenticate using SSH keys stored in your vault, with a confirmation prompt before each use.
 - **Stays out of the way.** Closing the window leaves NativeWarden running in the menu bar or system tray, ready when you need it, and it can launch automatically when you log in.
 
-For terminal workflows, NativeWarden also includes a command-line client, `nw`: see [the command line](docs/command-line.md).
+For terminal workflows, NativeWarden also includes a command-line client, `nw`: see [the command line](cli/README.md).
 
 ## Download
 
@@ -56,7 +56,7 @@ Documentation on how NativeWarden is structured, built, and tested:
 
 - [Architecture](docs/architecture.md): a shared Rust core handles all logic, with native desktop UIs built on top via a C ABI.
 - [Development](docs/development.md): building, testing, versioning, and icon generation.
-- [The macOS app](docs/macos.md), [the Windows app](docs/windows.md), [auto-typing logins](docs/typing.md), [the browser extension](docs/browser-extension.md), and [the command line](docs/command-line.md).
+- [The macOS app](macos/README.md), [the Windows app](windows/README.md), [auto-typing logins](docs/typing.md), [the browser extension](browser/README.md), and [the command line](cli/README.md).
 - [Cryptography](docs/cryptography.md): encryption formats, security invariants, and verification.
 - [What is missing](docs/what-is-missing.md) and [test coverage](docs/what-is-missing.md#test-coverage).
 - [AGENTS.md](AGENTS.md): the design principles every change must follow.

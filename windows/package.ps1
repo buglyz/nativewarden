@@ -11,7 +11,7 @@
 # Every app artifact already bundles `nw.exe`; Cli is for users who want the CLI only.
 #
 # Zip and Installer package the already-built Release output so you ship the exact binary
-# you tested (build it first; see docs/windows.md). Package builds an MSIX directly via MSBuild.
+# you tested (build it first; see windows/README.md). Package builds an MSIX directly via MSBuild.
 #
 # Installer requires Inno Setup 6 (https://jrsoftware.org/isinfo.php) on PATH or in its
 # default install directory.

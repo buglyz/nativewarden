@@ -226,7 +226,7 @@ pub enum NwSetting {
     /// `nw_app_type_into` and `nw_app_typing_shortcut`.
     Autotype = 14,
     /// Enable browser extension integration and native messaging registration (0 or 1). See
-    /// `docs/browser-extension.md`.
+    /// `browser/README.md`.
     Browser = 15,
     /// Auto-fill immediately when the browser extension finds a single matching login (0 or 1).
     /// Only applies while `NW_SETTING_BROWSER` is enabled.
