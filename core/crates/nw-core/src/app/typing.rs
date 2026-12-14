@@ -973,6 +973,33 @@ mod tests {
         assert_eq!(typed(&app, request, 0), None);
     }
 
+    /// A build that may not type into other apps (a Mac App Store build) never has Auto-Type
+    /// on: it reads as off, cannot be turned on, and a request to type is ignored.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_build_that_may_not_type_never_types() {
+        let (_directory, app, _, _) = app().await;
+        assert_eq!(app.setting(Setting::Autotype).0, 1);
+        app.core.set_types_into_apps(false);
+        assert_eq!(app.setting(Setting::Autotype).0, 0);
+        app.set_setting(Setting::Autotype, 1);
+        assert_eq!(app.setting(Setting::Autotype).0, 0);
+        let refused = app.core.set_settings(crate::Settings {
+            autotype: true,
+            ..app.core.settings()
+        });
+        assert!(
+            matches!(refused, Err(crate::Error::Unsupported(_))),
+            "{refused:?}"
+        );
+        assert_eq!(app.type_into(window("Remote Desktop Connection")), 0);
+        assert_eq!(app.view().typing, None);
+
+        // Other settings can still be changed, and Auto-Type stays off in what is saved.
+        app.set_setting(Setting::WebsiteIcons, 0);
+        assert_eq!(app.setting(Setting::WebsiteIcons).0, 0);
+        assert_eq!(app.setting(Setting::Autotype).0, 0);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_request_that_nothing_is_done_about_is_forgotten_after_a_while() {
         let directory = tempfile::tempdir().unwrap();

@@ -123,6 +123,27 @@ pub unsafe extern "C" fn nw_app_new(
     }
 }
 
+/// Declares whether this build of the app may type into other apps: Auto-Type, and typing a
+/// verification code from the code panel. It may unless told otherwise.
+///
+/// A build distributed where typing into other apps is not allowed, such as a Mac App Store
+/// build, passes false right after `nw_app_new`. Auto-Type then reads as off
+/// (`NW_SETTING_AUTOTYPE` is 0), turning it on is refused by the app and by `nw settings` alike,
+/// the code panel never offers to type, and no request to type is accepted.
+///
+/// # Safety
+///
+/// `app` must be null or a valid pointer returned by `nw_app_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nw_app_set_types_into_apps(app: *const NwApp, types: bool) {
+    guard((), || {
+        // SAFETY: the caller promises `app` is null or valid.
+        if let Some(app) = unsafe { app.as_ref() } {
+            app.core.set_types_into_apps(types);
+        }
+    });
+}
+
 /// Stops the app and frees its resources. Null is ignored.
 ///
 /// After this function returns, neither `on_change` nor `dispatch` will be called again, so the

@@ -22,7 +22,10 @@ pub use items::{SavedAttachment, save_name};
 pub use login::LoginRequest;
 pub use ssh::{SshAgentStatus, SshIdentity, SshPeer, SshRequest};
 
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{
+    Mutex, MutexGuard,
+    atomic::{AtomicBool, Ordering},
+};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -94,6 +97,9 @@ pub struct Status {
 pub struct Core {
     paths: Paths,
     settings: Mutex<Settings>,
+    /// Whether this build of the app may type into other apps (see
+    /// [`Core::set_types_into_apps`]).
+    types_into_apps: AtomicBool,
     /// Verified raw settings contents (excluding the signature) from the last load or save,
     /// preserved when re-writing `settings.json` (see [`store::save_settings`]).
     settings_kept: Mutex<store::SettingsContents>,
@@ -286,6 +292,7 @@ impl Core {
         Ok(Self {
             paths,
             settings: Mutex::new(settings),
+            types_into_apps: AtomicBool::new(true),
             settings_kept: Mutex::default(),
             device_id,
             state: Mutex::new(State {
@@ -329,11 +336,33 @@ impl Core {
 
     /// Returns the current settings (loaded from `settings.json` on open, verified against
     /// its signature on unlock, and updated via [`Core::set_settings`]).
+    ///
+    /// Auto-Type reads as off in a build that cannot type into other apps (see
+    /// [`Core::set_types_into_apps`]), whatever the file says.
     pub fn settings(&self) -> Settings {
-        self.settings
+        let mut settings = self
+            .settings
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+            .clone();
+        settings.autotype &= self.types_into_apps();
+        settings
+    }
+
+    /// Declares whether this build of the app may type into other apps: Auto-Type, and typing
+    /// a verification code from the code panel. It may by default; a build distributed where
+    /// that is not allowed, such as the Mac App Store, declares it may not. Then Auto-Type reads
+    /// as off, turning it on is refused (by the app and by `nw settings` alike), and since every
+    /// way of typing requires it to be on, nothing is ever typed.
+    pub fn set_types_into_apps(&self, types: bool) {
+        self.types_into_apps.store(types, Ordering::Relaxed);
+        self.announce_change();
+    }
+
+    /// Whether this build of the app may type into other apps (see
+    /// [`Core::set_types_into_apps`]).
+    pub fn types_into_apps(&self) -> bool {
+        self.types_into_apps.load(Ordering::Relaxed)
     }
 
     /// Updates settings in memory and persists them to `settings.json` with an authenticated
@@ -349,6 +378,11 @@ impl Core {
     /// next unlock (see [`Core::settings_were_reset`]).
     pub fn set_settings(&self, settings: Settings) -> Result<()> {
         let key = self.state().unlocked()?.keys.local_key(SETTINGS_KEY)?;
+        if settings.autotype && !self.types_into_apps() {
+            return Err(Error::Unsupported(
+                "this version of NativeWarden cannot type into other apps, so Auto-Type cannot be turned on".into(),
+            ));
+        }
         // Validate generator options and canonicalize the auto-type shortcut before saving.
         settings.generator.check()?;
         let mut settings = settings;

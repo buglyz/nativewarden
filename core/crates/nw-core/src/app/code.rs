@@ -257,6 +257,23 @@ mod tests {
         text.len() == 6 && text.chars().all(|it| it.is_ascii_digit())
     }
 
+    /// A build that may not type into other apps offers to copy a code but never to type it,
+    /// even with Auto-Type on in the settings file.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_build_that_may_not_type_only_offers_to_copy_a_code() {
+        let (_directory, app, ids, _) = app().await;
+        app.set_setting(Setting::Autotype, 1);
+        app.core.set_types_into_apps(false);
+        app.core.note_filled(&ids[0], FillWanted::Password);
+        until(&app, "that a code is offered", |code| code.is_some()).await;
+        assert!(!app.view().code.as_ref().unwrap().types);
+        assert_eq!(app.take_code(1, CodeUse::Type), None);
+        assert!(
+            app.take_code(1, CodeUse::Copy)
+                .is_some_and(|code| is_a_code(&code))
+        );
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_login_that_was_filled_in_without_its_code_has_the_code_offered_until_it_is_used() {
         let (_directory, app, ids, _) = app().await;

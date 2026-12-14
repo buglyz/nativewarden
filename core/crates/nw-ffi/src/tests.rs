@@ -3402,6 +3402,23 @@ fn whether_updates_are_checked_is_a_setting_read_even_while_the_vault_is_closed(
 }
 
 #[test]
+fn a_build_that_may_not_type_has_auto_type_off_and_cannot_turn_it_on() {
+    let shell = Shell::open(false);
+    let value = || unsafe { nw_app_setting(shell.app, NwSetting::Autotype as u32) };
+    unsafe { nw_app_set_setting(shell.app, NwSetting::Autotype as u32, 1) };
+    assert_eq!(value(), 1);
+
+    // Declared by a Mac App Store build right after it starts.
+    unsafe { nw_app_set_types_into_apps(shell.app, false) };
+    assert_eq!(value(), 0);
+    unsafe { nw_app_set_setting(shell.app, NwSetting::Autotype as u32, 1) };
+    assert_eq!(value(), 0);
+
+    // Ignored for a null app.
+    unsafe { nw_app_set_types_into_apps(std::ptr::null(), false) };
+}
+
+#[test]
 fn an_update_list_is_read_only_when_it_is_authentic() {
     // The list `.github/scripts/update-list.mjs` wrote with a test key; see `nw_core::update`.
     const LIST: &[u8] = include_bytes!("../../nw-core/tests/vectors/update/update.json");

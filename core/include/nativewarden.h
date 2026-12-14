@@ -1430,6 +1430,21 @@ bool nw_server_is_unencrypted(const char *server);
 struct NwApp *nw_app_new(const struct NwAppOptions *options, char **error);
 
 /**
+ * Declares whether this build of the app may type into other apps: Auto-Type, and typing a
+ * verification code from the code panel. It may unless told otherwise.
+ *
+ * A build distributed where typing into other apps is not allowed, such as a Mac App Store
+ * build, passes false right after `nw_app_new`. Auto-Type then reads as off
+ * (`NW_SETTING_AUTOTYPE` is 0), turning it on is refused by the app and by `nw settings` alike,
+ * the code panel never offers to type, and no request to type is accepted.
+ *
+ * # Safety
+ *
+ * `app` must be null or a valid pointer returned by `nw_app_new`.
+ */
+void nw_app_set_types_into_apps(const struct NwApp *app, bool types);
+
+/**
  * Stops the app and frees its resources. Null is ignored.
  *
  * After this function returns, neither `on_change` nor `dispatch` will be called again, so the
