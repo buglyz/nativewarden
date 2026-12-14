@@ -93,7 +93,7 @@ Always use lowercase:
 
 - `build`: Changes that affect the build system or external dependencies.
 - `chore`: Maintenance changes that do not modify application or test code.
-- `docs`: Documentation-only changes.
+- `docs`: Commits that change nothing but documentation. Documentation that describes a change is updated in that change's own commit, whatever its type.
 - `feat`: A new feature.
 - `fix`: A bug fix.
 - `perf`: A code change that improves performance.
@@ -116,10 +116,10 @@ Every type requires a scope except `release` (never has a scope) and `docs` (sco
 
 ### One scope per commit
 
-Each commit must only contain changes for a single scope, except for `release` and `docs` commits. `CHANGELOG.md` does not count toward a commit's scope: its entry goes in the commit of the change it describes (see [Changelog](#changelog)).
+Each commit must only contain changes for a single scope, except for `release` and `docs` commits. Documentation and `CHANGELOG.md` do not count toward a commit's scope: when a change makes documentation out of date (the README, `docs/`, a component's README, or this file), update it in the same commit as the change, and put the change's changelog entry there too (see [Changelog](#changelog)).
 
 - When a change spans multiple scopes, split it into separate commits—one per scope—and commit `core` first, followed by the affected clients (`cli`, `macos`, `windows`, `linux`, `browser`). Each commit only needs its own scope to build; temporary build breakage in other scopes between commits is acceptable.
-- For `docs`, use a scope when changing documentation for a single component (for example, `docs(macos): ...`), and omit the scope for general documentation or documentation changes that span multiple scopes (`docs: ...`).
+- Use the `docs` type only for commits that change documentation alone, such as correcting or clarifying it. Give it a scope when it changes documentation for a single component (for example, `docs(macos): ...`), and omit the scope for general documentation or documentation changes that span multiple scopes (`docs: ...`).
 
 ### Changelog
 
