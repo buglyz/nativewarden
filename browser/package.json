@@ -8,6 +8,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "bench": "node bench.ts",
     "build": "node build.ts",
     "check": "node check.ts",
     "typecheck": "tsc --project tsconfig.json --noEmit && tsc --project tsconfig.tools.json"
