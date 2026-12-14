@@ -42,7 +42,7 @@ Like the inline button, save detection requires site access on all pages, so the
 
 **Browser permissions.** By default, the extension requests only `activeTab`, `scripting`, and `nativeMessaging`. It does not request broad host permissions and runs no code in web pages until you invoke it. Its background script is event-driven and stays idle when not in use, adding zero overhead to normal browsing.
 
-Enabling the inline button grants host access on all websites and registers a small top-frame-only content script (not injected into iframes). The script listens for focus events, inspects only the focused field's type, autocomplete attributes, and emptiness, and tracks its position while showing the button. It reads nothing else from the page, observes no DOM mutations, stores no data, and sends nothing unless you click the button (verifying `isTrusted` so page scripts cannot trigger it). Button placement uses a lightweight local heuristic (a non-new password field or an adjacent text field) to avoid spawning `nw` on every focus event, while actual credential field mapping still happens in the core after you pick a login. Note that a web page can detect the injected button element and infer that the extension is installed.
+Enabling the inline button grants host access on all websites and registers a small top-frame-only content script (not injected into iframes). The script listens for focus events, inspects only the focused field's type, autocomplete attributes, and emptiness, and keeps the button aligned with the field while showing it. It realigns the button only when something may have moved the field (scrolling, resizing, or a layout shift reported by an observer of that one field's position), so a focused field costs nothing while the page is still. It reads nothing else from the page, observes no DOM mutations, stores no data, and sends nothing unless you click the button (verifying `isTrusted` so page scripts cannot trigger it). Button placement uses a lightweight local heuristic (a non-new password field or an adjacent text field) to avoid spawning `nw` on every focus event, while actual credential field mapping still happens in the core after you pick a login. Note that a web page can detect the injected button element and infer that the extension is installed.
 
 Enabling save detection registers a second small top-frame-only content script. It listens for user-initiated form submissions (submit events, Enter key presses, or button clicks, verifying `isTrusted`) and does nothing unless the page contains a non-empty password field. When triggered, it reads the form's username and password inputs along with their attributes and bounding boxes and sends them once to the extension's background script, which relays them to the local desktop app through `nw` and nowhere else. It reads nothing before submission, observes no DOM mutations, and stores nothing. If the app requests post-submit tracking, the extension checks the tab up to three times over the next seven seconds solely to see whether a password field is still visible. This script injects no DOM elements and is invisible to web pages.
 
@@ -65,6 +65,7 @@ cd browser
 npm ci                # once: installs the TypeScript compiler and browser/Node type definitions
 npm run build         # builds dist/chromium and dist/firefox plus a zip for each
 npm run check         # runs static verification checks without needing a browser
+npm run bench         # measures what the extension costs the browser; see the benchmark below
 ```
 
 The extension is written in TypeScript under `browser/src` and requires Node 22.18 or later (which runs the TypeScript build and check scripts directly). Development dependencies consist solely of TypeScript 7 and browser/Node type packages pinned in `package-lock.json`; none are bundled into the extension. Compilation emits readable, unminified, unbundled JS files directly matching the source structure. During the build, the extension icon is inlined as a data URI into the inline-button script so pages can display it without fetching external assets or exposing extension files as web-accessible resources. Source archives for store review are produced automatically during releases; see [publishing to browser stores](#publishing-to-browser-stores).
@@ -76,6 +77,80 @@ The native messaging protocol contract is mirrored in `browser/src/messages.ts` 
 The login list behaves as a keyboard-navigable menu supporting Arrow keys, Home, and End. Browsers with native menu-focus support handle this directly; in browsers without it (including Firefox), the popup script handles keyboard navigation itself.
 
 The desktop app restricts access by extension ID: `fiecdogjilgghmpnbkkjfobbdhokkkim` for Chromium-based browsers (the Chrome Web Store ID) and `firefox@nativewarden.app` for Firefox. Local unpack builds in `browser/dist/chromium` include the store's public `key` in `manifest.json` so they receive the same extension ID during development. Store builds (`npm run build -- --store`) omit the `key` field because the Chrome Web Store rejects manifests that include one. Allowed IDs are defined in `nw_core::browser` and verified by `npm run check`.
+
+## Benchmark
+
+`browser/bench.ts` measures what the extension costs the browser it runs in, next to no extension at all and, optionally, the official Bitwarden extension. Each configuration runs in a fresh, throwaway browser profile on test pages served from localhost. The profile cannot resolve any other host name, so nothing leaves the computer, and no real browser profile or vault is touched. It compares four configurations:
+
+- `none`: no extension, the baseline.
+- `nativewarden`: the extension as installed, with both optional in-page features off.
+- `nativewarden-in-page`: the same with the inline field button and save detection turned on, so their content scripts run in every page.
+- `bitwarden`: the official Bitwarden extension with its default settings, when `--bitwarden` names its unpacked folder.
+
+In each fresh browser, it measures:
+
+- **Page views:** main-thread time of the page's renderer while loading a login page, an article with three iframes, and a page that keeps changing its DOM, each left to settle for two seconds after loading; the CPU time of all browser processes per view; and how much extension script runs in each page.
+- **A login form:** main-thread and all-process CPU time while an empty login field has focus, while typing into the form, and on submitting it and for 8 seconds after, and how many extension frames appear in the page.
+- **Footprint:** memory of all browser processes with six tabs open, and the JavaScript heap of the extension's background contexts that are still running.
+- **The popup:** time from opening it to listing the page's logins, to filling a single match at once, and to answering a vault search.
+
+It needs a Chromium-based browser that can load unpacked extensions over the DevTools pipe: Chrome for Testing or Chromium. It finds Playwright's Chrome for Testing (`npx playwright install chromium`) and installed copies of Chromium on its own; pass `--browser` for any other. It runs on macOS and Linux, where browsers read the native messaging host from the throwaway profile. A browser window opens for each run because Bitwarden's popup does not render in a headless browser.
+
+Both extensions are measured with an unlocked vault, as they are normally used, when `NW_TEST_SERVER`, `NW_TEST_PLAIN_EMAIL`, and `NW_TEST_PLAIN_PASSWORD` name an account on a test server. `nw` (`core/target/release/nw`, or `--nw`) then logs in to that account in a scratch data directory, adds logins until the vault holds `--logins` of them (500 by default), and answers the extension as its native messaging host. Bitwarden logs in to the same account through a self-signed HTTPS proxy, because it refuses plain-HTTP servers; making the certificate needs `openssl`. Without an account, NativeWarden reports that the app is not running, Bitwarden stays logged out, and the popup is not measured.
+
+```sh
+cd core
+eval "$(./test-server.sh start)"
+cargo build --release -p nw-cli
+account=$(cargo run --quiet --release -p nw-testkit --example seed)
+export NW_TEST_PLAIN_EMAIL=$(node -p 'JSON.parse(process.argv[1]).email' "$account")
+export NW_TEST_PLAIN_PASSWORD=$(node -p 'JSON.parse(process.argv[1]).password' "$account")
+
+# The official extension, from Bitwarden's releases on GitHub.
+gh release download browser-v2026.11.1 -R bitwarden/clients -p 'bit-dist-chrome-*.zip' -D /tmp/bitwarden
+unzip -q /tmp/bitwarden/bit-dist-chrome-2026.11.1.zip -d /tmp/bitwarden/chrome
+
+cd ../browser
+npm run bench -- --bitwarden /tmp/bitwarden/chrome
+```
+
+`--rounds` (3 by default) sets how many fresh browsers each configuration gets, and `--views` (5) how often each page is loaded in each of them; `--json` also writes every sample to a file. The logging-in steps follow the screens of Bitwarden 2026.11 and stop with a description of the screen they did not expect if a later version changes them.
+
+### Results
+
+One run on an Apple silicon Mac with Chrome for Testing 159, an unlocked vault of 504 items, and Bitwarden 2026.11.1, with the default 3 rounds of 5 views. Each figure is the median; `none` is the baseline.
+
+| | none | NativeWarden | + in-page | Bitwarden |
+|---|--:|--:|--:|--:|
+| Extension script run in each page (KB) | – | 0 | 24 | 1,808 |
+| … in the article with 3 iframes (KB) | – | 0 | 24 | 7,208 |
+| Page main-thread time, login page (ms) | 12 | 12 | 13 | 24 |
+| Page main-thread time, article with 3 iframes (ms) | 28 | 28 | 30 | 60 |
+| Page main-thread time, app that keeps changing its DOM (ms) | 130 | 129 | 130 | 192 |
+| CPU of all browser processes per page view (ms) | 253 | 244 | 241 | 356 |
+| Empty login field focused for 3 s, page main-thread time (ms) | 19 | 15 | 25 | 51 |
+| Empty login field focused for 3 s, CPU of all browser processes (ms) | 63 | 64 | 64 | 356 |
+| Typing 47 keys into the login form, page main-thread time (ms) | 126 | 122 | 136 | 173 |
+| Submitting the login form and the next 8 s, CPU of all browser processes (ms) | 247 | 231 | 274 | 421 |
+| Extension frames added to the page while a login field has focus | 0 | 0 | 0 | 5 |
+| Memory of all browser processes with six tabs open (MB) | 1,584 | 1,474 | 1,650 | 2,079 |
+| JavaScript heap of the extension's running background contexts (MB) | – | 0 | 0.6 | 24.0 |
+| Popup: until it lists the page's logins (ms) | – | 13 | – | 323 |
+| Popup: until it fills a single match at once (ms) | – | 16 | – | – |
+| Popup: until it shows a vault search (ms) | – | 4.4 | – | – |
+| Package size (MB) | – | 0.10 | 0.10 | 113.65 |
+
+NativeWarden's popup is measured only in the `nativewarden` configuration, since the in-page features do not change it.
+
+- **As installed,** NativeWarden runs no code in web pages, and its background script is not running while you browse, so every figure is within run-to-run variation of no extension at all.
+- **With the in-page features on,** each page runs 24 KB of extension script, which adds about a millisecond to a page view. Showing the field button costs under 10 ms when it appears and nothing while the field keeps focus. Submitting a login form costs about 30–40 ms of CPU once: save detection wakes the background script, which asks the app and then checks the page once.
+- **Bitwarden** runs 1.8 MB of script in every page and in every frame of it, about doubling the main-thread time of simple pages. It adds five frames of its own to a page while a login field has focus and keeps its background script running with its vault in memory. With six tabs open, the browser uses about 500 MB more. Its popup is a full application, which takes about a third of a second to show the vault.
+
+Reading these figures:
+
+- NativeWarden's vault lives in the desktop app, outside the browser. Here `nw`'s agent held it in 8 MB; the desktop app takes more, but it is running anyway.
+- Memory is the sum of each process's resident memory, which counts shared memory more than once and varies by about 100 MB between runs: compare columns, not totals.
+- The popups are opened in a tab rather than from the toolbar. Bitwarden's is timed until it lists its vault; its filling cannot be started through DevTools, so it is not timed.
 
 ## Publishing to browser stores
 
