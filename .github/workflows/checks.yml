@@ -102,6 +102,26 @@ jobs:
       - name: Build and test macOS app
         working-directory: macos
         run: xcodebuild test -project NativeWarden.xcodeproj -scheme NativeWarden -destination 'platform=macOS'
+      # The Mac App Store build compiles too, unsigned and so only sandboxed (see macos/README.md).
+      # It is built in its own folder, since its product is NativeWarden.app as well.
+      - name: Build the Mac App Store app
+        working-directory: macos
+        run: |
+          xcodebuild build -project NativeWarden.xcodeproj -scheme "NativeWarden App Store" \
+            -configuration Debug -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/appstore" \
+            CODE_SIGN_IDENTITY=- NW_AUTOFILL=NO
+          app="$RUNNER_TEMP/appstore/Build/Products/Debug/NativeWarden.app"
+          if [ -e "$app/Contents/Frameworks/Sparkle.framework" ]; then
+            echo "::error::The App Store app contains Sparkle."
+            exit 1
+          fi
+          for part in "$app" "$app/Contents/MacOS/nw"; do
+            entitlements=$(codesign -d --entitlements - --xml "$part" 2>/dev/null)
+            if ! grep -q "com.apple.security.app-sandbox" <<< "$entitlements"; then
+              echo "::error::$part is not sandboxed."
+              exit 1
+            fi
+          done
 
   windows-app:
     name: Windows app
