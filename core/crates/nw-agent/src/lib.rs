@@ -57,7 +57,7 @@ pub use stop::{StopError, Stopped, runs_this_program, stop_serving};
 /// requires OS APIs that the core avoids.
 pub fn default_paths() -> nw_core::Result<nw_core::Paths> {
     #[cfg(target_os = "macos")]
-    if let Some(dir) = sandbox::app_group_dir() {
+    if let Some(dir) = sandbox::sandbox_dir() {
         return Ok(nw_core::Paths::from_env_in(dir));
     }
     nw_core::Paths::from_env_as(platform::package_family().as_deref())

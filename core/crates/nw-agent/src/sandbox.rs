@@ -4,6 +4,9 @@
 //! only share files and sockets through its app group container,
 //! `~/Library/Group Containers/<group>`. Both carry the group in their code signature, so each
 //! finds the container from its own entitlements; nothing about the group is built in.
+//!
+//! A sandboxed build signed without a team, as for trying an App Store build locally, has no app
+//! group; it keeps its files in its own container instead, where only the app can reach them.
 
 use std::{
     ffi::{CStr, c_char, c_void},
@@ -11,19 +14,25 @@ use std::{
     ptr,
 };
 
-/// The app group container of a sandboxed process, or `None` for one that is not sandboxed
-/// (every copy outside the Mac App Store) or has no app group.
-pub(crate) fn app_group_dir() -> Option<PathBuf> {
-    if !Entitlements::of_this_process()?.is_on("com.apple.security.app-sandbox") {
+/// Where a sandboxed process keeps its files: its app group container, or without an app group
+/// its own container's application support folder. `None` for a process that is not sandboxed,
+/// which is every copy outside the Mac App Store.
+pub(crate) fn sandbox_dir() -> Option<PathBuf> {
+    let mine = Entitlements::of_this_process()?;
+    if !mine.is_on("com.apple.security.app-sandbox") {
         return None;
     }
-    let group =
-        Entitlements::of_this_process()?.first_text("com.apple.security.application-groups")?;
-    Some(
-        nw_core::home_dir()?
-            .join("Library/Group Containers")
-            .join(group),
-    )
+    match mine.first_text("com.apple.security.application-groups") {
+        Some(group) => Some(
+            nw_core::home_dir()?
+                .join("Library/Group Containers")
+                .join(group),
+        ),
+        // Inside the sandbox, `HOME` is the process's own container.
+        None => std::env::var_os("HOME")
+            .filter(|home| !home.is_empty())
+            .map(|home| PathBuf::from(home).join("Library/Application Support/nativewarden")),
+    }
 }
 
 type CFTypeRef = *const c_void;
@@ -154,6 +163,6 @@ mod tests {
             mine.first_text("com.apple.security.application-groups"),
             None
         );
-        assert_eq!(app_group_dir(), None);
+        assert_eq!(sandbox_dir(), None);
     }
 }
