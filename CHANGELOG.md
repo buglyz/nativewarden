@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **macOS:** Refined the interface across login, lock, vault, editor, settings, password generator, and floating panels with elevated cards, hover-responsive icon buttons, subtle gradient item icons, keycap shortcut badges, and clearer verification code countdowns.
+
 ### Fixed
 
 - **Windows:** Turning a setting on or off no longer makes the other switches on the settings page flicker.

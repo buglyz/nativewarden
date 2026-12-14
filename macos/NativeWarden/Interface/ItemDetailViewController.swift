@@ -310,8 +310,8 @@ final class ItemDetailViewController: NSViewController {
         copy.named("detail.ssh.copyConfig")
         commandButtons += [(save, .setUpSsh), (copy, .setUpSsh)]
 
-        let body = column([note, row([save, copy, spacer()])], spacing: 8)
-        let holder = NSView.rowHolding(body, top: 10)
+        let body = column([note, row([save, copy, spacer()])], spacing: 10)
+        let holder = NSView.rowHolding(body, top: 12)
         return CardView(rows: [holder])
     }
 
@@ -354,7 +354,7 @@ final class ItemDetailViewController: NSViewController {
     }
 
     private func header(for detail: ItemDetail) -> NSView {
-        let tile = IconTile(side: 52)
+        let tile = IconTile(side: 56)
         tile.show(kind: detail.kind, icon: icons.image(forHost: detail.icon))
         headerTile = tile
 
@@ -372,6 +372,7 @@ final class ItemDetailViewController: NSViewController {
         if detail.isTrashed { places.append(String(localized: "In Trash")) }
         let place = NSTextField(
             labelWithString: ([detail.kind.label] + places).joined(separator: " · "))
+        place.font = .systemFont(ofSize: 12.5)
         place.textColor = .secondaryLabelColor
         place.lineBreakMode = .byTruncatingTail
         place.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -380,7 +381,7 @@ final class ItemDetailViewController: NSViewController {
         let text = NSStackView(views: [name, place])
         text.orientation = .vertical
         text.alignment = .leading
-        text.spacing = 2
+        text.spacing = 3
 
         // Build action buttons in a fixed order from the commands offered by the core for the
         // current item (trashed item, Send, or active vault item).
@@ -392,34 +393,34 @@ final class ItemDetailViewController: NSViewController {
             buttons.append(button)
             commandButtons.append((button, command))
         }
-        func small(_ button: NSButton) -> NSButton {
-            button.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+        func headerIcon(
+            _ symbol: Symbol, described description: String, action: Selector, named name: String
+        ) -> IconActionButton {
+            let button = NSButton.symbol(
+                symbol, described: description, side: 28, pointSize: 14, weight: .regular,
+                target: self, action: action)
+            button.named(name)
             return button
         }
         offer(.toggleFavorite) {
             let marking =
                 detail.isFavorite
                 ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites")
-            let favorite = NSButton.symbol(
-                detail.isFavorite ? .favorite : .favorites, described: marking, target: self,
-                action: #selector(toggleFavorite))
+            let favorite = headerIcon(
+                detail.isFavorite ? .favorite : .favorites, described: marking,
+                action: #selector(toggleFavorite), named: "detail.favorite")
             favorite.contentTintColor = detail.isFavorite ? .systemYellow : .secondaryLabelColor
-            favorite.named("detail.favorite")
-            return small(favorite)
+            return favorite
         }
         offer(.attachFile) {
-            let attach = NSButton.symbol(
-                .attachment, described: String(localized: "Attach File…"), target: self,
-                action: #selector(attachFile))
-            attach.named("detail.attach")
-            return small(attach)
+            headerIcon(
+                .attachment, described: String(localized: "Attach File…"),
+                action: #selector(attachFile), named: "detail.attach")
         }
         offer(.moveToTrash) {
-            let trash = NSButton.symbol(
-                .trash, described: String(localized: "Move to Trash"), target: self,
-                action: #selector(moveToTrash))
-            trash.named("detail.trash")
-            return small(trash)
+            headerIcon(
+                .trash, described: String(localized: "Move to Trash"),
+                action: #selector(moveToTrash), named: "detail.trash")
         }
         offer(.restore) {
             let restore = NSButton(
@@ -436,10 +437,9 @@ final class ItemDetailViewController: NSViewController {
                     action: #selector(askToDelete))
                 delete.hasDestructiveAction = true
             } else {
-                delete = small(
-                    NSButton.symbol(
-                        .trash, described: String(localized: "Delete…"), target: self,
-                        action: #selector(askToDelete)))
+                delete = headerIcon(
+                    .trash, described: String(localized: "Delete…"),
+                    action: #selector(askToDelete), named: "detail.delete")
             }
             delete.named("detail.delete")
             return delete
@@ -455,6 +455,8 @@ final class ItemDetailViewController: NSViewController {
         offer(.edit) {
             let edit = NSButton(
                 title: String(localized: "Edit"), target: self, action: #selector(edit))
+            edit.image = Symbol.edit.image(String(localized: "Edit"))
+            edit.imagePosition = .imageLeading
             edit.named("detail.edit")
             return edit
         }
@@ -466,8 +468,8 @@ final class ItemDetailViewController: NSViewController {
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
 
-        let line = row([tile, text, spacer()] + buttons, spacing: 12)
-        line.setCustomSpacing(14, after: tile)
+        let line = row([tile, text, spacer()] + buttons, spacing: 8)
+        line.setCustomSpacing(16, after: tile)
         line.alignment = .centerY
         return line
     }
@@ -799,9 +801,10 @@ final class FieldRowView: NSView {
     private weak var owner: ItemDetailViewController?
     private let valueLabel: NSTextField
     private let countdown = NSTextField(labelWithString: "")
-    private let ring = CountdownRing()
-    private var revealButton: NSButton?
-    private var copyButton: NSButton?
+    private let ring = CountdownRing(side: 18)
+    private var revealButton: IconActionButton?
+    private var copyButton: IconActionButton?
+    private var openButton: IconActionButton?
     private var isRevealed = true
     private var isHovered = false { didSet { needsDisplay = true } }
     private var isPressed = false { didSet { needsDisplay = true } }
@@ -828,7 +831,7 @@ final class FieldRowView: NSView {
             title += " · " + field.matching.label
         }
         let caption = NSTextField(labelWithString: title)
-        caption.font = .systemFont(ofSize: 11)
+        caption.font = .systemFont(ofSize: 11.5, weight: .medium)
         caption.textColor = .secondaryLabelColor
         caption.lineBreakMode = .byTruncatingTail
         caption.named("field.\(index).caption")
@@ -865,6 +868,7 @@ final class FieldRowView: NSView {
                 .openInBrowser, described: String(localized: "Open in Browser"), target: self,
                 action: #selector(openAddress))
             button.named("field.\(index).open")
+            openButton = button
             buttons.append(button)
         }
         if field.copies {
@@ -885,11 +889,11 @@ final class FieldRowView: NSView {
         let text = NSStackView(views: field.role == .notes ? [valueLabel] : [caption, valueLabel])
         text.orientation = .vertical
         text.alignment = .leading
-        text.spacing = 3
+        text.spacing = 4
 
-        let line = row([text, spacer()] + buttons, spacing: 8)
+        let line = row([text, spacer()] + buttons, spacing: 6)
         line.alignment = isLong ? .top : .centerY
-        holdAsRow(line, top: 9, bottom: 10)
+        holdAsRow(line, top: 11, bottom: 12)
         named("field.\(index)")
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -903,12 +907,12 @@ final class FieldRowView: NSView {
 
     private static func font(for field: ItemField) -> NSFont {
         switch field.role {
-        case .totp: .monospacedDigitSystemFont(ofSize: 20, weight: .medium)
+        case .totp: .monospacedDigitSystemFont(ofSize: 22, weight: .semibold)
         case .sshPublicKey, .sshPrivateKey, .sshFingerprint:
-            .monospacedSystemFont(ofSize: 11, weight: .regular)
+            .monospacedSystemFont(ofSize: 11.5, weight: .regular)
         case _ where field.isFixedWidth:
-            .monospacedSystemFont(ofSize: 13, weight: .regular)
-        default: .systemFont(ofSize: 13)
+            .monospacedSystemFont(ofSize: 13.5, weight: .regular)
+        default: .systemFont(ofSize: 13.5)
         }
     }
 
@@ -966,13 +970,16 @@ final class FieldRowView: NSView {
         copiedUntil = until
         copyButton.image = Symbol.copied.image(String(localized: "Copied"))
         copyButton.contentTintColor = .systemGreen
+        copyButton.confirmationTint = .systemGreen
         NSAccessibility.post(
             element: self, notification: .announcementRequested,
             userInfo: [.announcement: String(localized: "Copied")])
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard let self, self.copiedUntil == until else { return }
             self.copyButton?.image = Symbol.copy.image(String(localized: "Copy"))
-            self.copyButton?.contentTintColor = self.isHovered ? .secondaryLabelColor : .tertiaryLabelColor
+            self.copyButton?.confirmationTint = nil
+            self.copyButton?.contentTintColor =
+                self.isHovered ? .secondaryLabelColor : .tertiaryLabelColor
         }
     }
 
@@ -1003,7 +1010,7 @@ final class FieldRowView: NSView {
     }
 
     private func tintButtons(_ color: NSColor) {
-        for button in [revealButton, copyButton].compactMap({ $0 }) {
+        for button in [revealButton, openButton, copyButton].compactMap({ $0 }) {
             if button === copyButton, copiedUntil.map({ $0 > Date() }) == true { continue }
             button.contentTintColor = color
         }
@@ -1051,8 +1058,12 @@ private final class PastPasswordRowView: NSView {
     init(replaced: Date?, index: Int, owner: ItemDetailViewController) {
         self.index = index
         self.owner = owner
-        revealButton = NSButton()
+        let show = String(localized: "Show")
+        revealButton = NSButton.symbol(
+            .show, described: show, target: nil, action: #selector(toggleReveal))
         super.init(frame: .zero)
+        revealButton.target = self
+        revealButton.named("history.\(index).reveal")
 
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
@@ -1062,23 +1073,15 @@ private final class PastPasswordRowView: NSView {
             replaced.map { String(localized: "Replaced \(formatter.string(from: $0))") }
             ?? String(localized: "Previous")
         let caption = NSTextField(labelWithString: when)
-        caption.font = .systemFont(ofSize: 11)
+        caption.font = .systemFont(ofSize: 11.5, weight: .medium)
         caption.textColor = .secondaryLabelColor
         caption.named("history.\(index).caption")
-        valueLabel.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        valueLabel.font = .monospacedSystemFont(ofSize: 13.5, weight: .regular)
         valueLabel.textColor = .secondaryLabelColor
         valueLabel.lineBreakMode = .byTruncatingMiddle
         valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         valueLabel.named("history.\(index).value")
 
-        let show = String(localized: "Show")
-        revealButton.image = Symbol.show.image(show)
-        revealButton.isBordered = false
-        revealButton.toolTip = show
-        revealButton.setAccessibilityLabel(show)
-        revealButton.target = self
-        revealButton.action = #selector(toggleReveal)
-        revealButton.named("history.\(index).reveal")
         let copy = NSButton.symbol(
             .copy, described: String(localized: "Copy"), target: self, action: #selector(copyValue))
         copy.named("history.\(index).copy")
@@ -1090,10 +1093,10 @@ private final class PastPasswordRowView: NSView {
         let text = NSStackView(views: [caption, valueLabel])
         text.orientation = .vertical
         text.alignment = .leading
-        text.spacing = 3
-        let line = row([text, spacer(), revealButton, copy], spacing: 8)
+        text.spacing = 4
+        let line = row([text, spacer(), revealButton, copy], spacing: 6)
         line.alignment = .centerY
-        holdAsRow(line, top: 9, bottom: 10)
+        holdAsRow(line, top: 11, bottom: 12)
     }
 
     @available(*, unavailable)
@@ -1135,9 +1138,20 @@ private final class AttachmentRowView: NSView {
     ) {
         self.index = index
         self.owner = owner
-        saveButton = NSButton()
-        removeButton = canBeRemoved ? NSButton() : nil
+        let saveDescription = String(localized: "Save…")
+        saveButton = NSButton.symbol(
+            .download, described: saveDescription, target: nil, action: #selector(save))
+        removeButton =
+            canBeRemoved
+            ? NSButton.symbol(
+                .trash, described: String(localized: "Remove…"), target: nil,
+                action: #selector(remove))
+            : nil
         super.init(frame: .zero)
+        saveButton.target = self
+        saveButton.named("attachment.\(index).save")
+        removeButton?.target = self
+        removeButton?.named("attachment.\(index).remove")
 
         let clip = NSImageView()
         clip.image = Symbol.attachment.image(String(localized: "Attachment"))
@@ -1153,39 +1167,15 @@ private final class AttachmentRowView: NSView {
             size.stringValue = ByteCountFormatter.string(
                 fromByteCount: Int64(bytes), countStyle: .file)
         }
-        size.font = .systemFont(ofSize: 11)
+        size.font = .systemFont(ofSize: 11.5)
         size.textColor = .secondaryLabelColor
         size.setContentHuggingPriority(.required, for: .horizontal)
-
-        let description = String(localized: "Save…")
-        saveButton.image = Symbol.download.image(description)
-        saveButton.isBordered = false
-        saveButton.contentTintColor = .secondaryLabelColor
-        saveButton.toolTip = description
-        saveButton.setAccessibilityLabel(description)
-        saveButton.target = self
-        saveButton.action = #selector(save)
-        saveButton.setContentHuggingPriority(.required, for: .horizontal)
-        saveButton.named("attachment.\(index).save")
-
-        if let removeButton {
-            let description = String(localized: "Remove…")
-            removeButton.image = Symbol.trash.image(description)
-            removeButton.isBordered = false
-            removeButton.contentTintColor = .secondaryLabelColor
-            removeButton.toolTip = description
-            removeButton.setAccessibilityLabel(description)
-            removeButton.target = self
-            removeButton.action = #selector(remove)
-            removeButton.setContentHuggingPriority(.required, for: .horizontal)
-            removeButton.named("attachment.\(index).remove")
-        }
 
         let line = row(
             [clip, name, spacer(), size, saveButton] + (removeButton.map { [$0] } ?? []),
             spacing: 8)
         line.alignment = .centerY
-        holdAsRow(line, top: 10)
+        holdAsRow(line, top: 11, bottom: 11)
     }
 
     @available(*, unavailable)

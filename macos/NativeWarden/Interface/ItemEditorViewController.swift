@@ -322,7 +322,7 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         // Sync the name field from the draft on rebuild; keystrokes are forwarded directly to the core.
         nameField.stringValue = draft.name
 
-        let tile = IconTile(side: 52)
+        let tile = IconTile(side: 56)
         let icon = editing == .item ? icons.image(forHost: core.snapshot.detail?.icon) : nil
         tile.show(kind: draft.kind, icon: icon)
 
@@ -335,7 +335,7 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         favorite.isBordered = false
         favorite.state = draft.isFavorite ? .on : .off
         favorite.contentTintColor = draft.isFavorite ? .systemYellow : .secondaryLabelColor
-        favorite.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+        favorite.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
         favorite.toolTip = marking
         favorite.setAccessibilityLabel(marking)
         favorite.setContentHuggingPriority(.required, for: .horizontal)
@@ -346,9 +346,9 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         let naming = NSStackView(views: [titleLabel, nameField])
         naming.orientation = .vertical
         naming.alignment = .leading
-        naming.spacing = 2
+        naming.spacing = 3
         nameField.widthAnchor.constraint(equalTo: naming.widthAnchor).isActive = true
-        let line = row([tile, naming, favorite], spacing: 14)
+        let line = row([tile, naming, favorite], spacing: 16)
         line.alignment = .centerY
         return line
     }
@@ -363,11 +363,11 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         if reservesRemoveSlot {
             let slot = removeButton ?? NSView()
             slot.translatesAutoresizingMaskIntoConstraints = false
-            slot.widthAnchor.constraint(equalToConstant: 18).isActive = true
+            slot.widthAnchor.constraint(equalToConstant: 22).isActive = true
             views.append(slot)
         }
         label.translatesAutoresizingMaskIntoConstraints = false
-        label.widthAnchor.constraint(equalToConstant: 132).isActive = true
+        label.widthAnchor.constraint(equalToConstant: 136).isActive = true
         views += [label, control] + trailing
         for view in trailing {
             view.setContentHuggingPriority(.required, for: .horizontal)
@@ -378,12 +378,13 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
 
         let line = row(views, spacing: 8)
         line.alignment = alignment
-        let holder = NSView.rowHolding(line, top: 9)
+        let holder = NSView.rowHolding(line, top: 10, bottom: 10)
         return holder
     }
 
     private func caption(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 12.5, weight: .medium)
         label.textColor = .secondaryLabelColor
         label.lineBreakMode = .byTruncatingTail
         return label
@@ -534,8 +535,17 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
             secret.revealButton = reveal
             trailing.append(reveal)
         } else {
-            let value = plainField(
-                field.value, placeholder: field.isNamed ? String(localized: "Value") : "")
+            let hint: String =
+                if field.isNamed {
+                    String(localized: "Value")
+                } else if field.role == .uri {
+                    String(localized: "https://example.com")
+                } else if field.role == .username || field.role == .identityUsername {
+                    String(localized: "Username or email")
+                } else {
+                    ""
+                }
+            let value = plainField(field.value, placeholder: hint)
             value.setAccessibilityLabel(described)
             if field.isFixedWidth {
                 value.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
@@ -585,8 +595,8 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         var removeButton: NSButton?
         if field.canRemove {
             let remove = NSButton.symbol(
-                .removeRow, described: String(localized: "Remove"), target: self,
-                action: #selector(removeField(_:)))
+                .removeRow, described: String(localized: "Remove"), side: 22, pointSize: 13,
+                target: self, action: #selector(removeField(_:)))
             remove.contentTintColor = .systemRed
             remove.tag = index
             remove.named(name + ".remove")

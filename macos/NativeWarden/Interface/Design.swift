@@ -5,13 +5,13 @@ import AppKit
 /// Shared layout metrics.
 enum Metrics {
     /// Maximum width of the item detail/editor column regardless of window width.
-    static let contentWidth: CGFloat = 640
+    static let contentWidth: CGFloat = 660
     /// Horizontal padding between a pane edge and its content.
     static let margin: CGFloat = 28
     /// Corner radius for grouped field cards.
-    static let cardRadius: CGFloat = 10
+    static let cardRadius: CGFloat = 12
     /// Horizontal inset between a card edge and its row content.
-    static let rowInset: CGFloat = 14
+    static let rowInset: CGFloat = 16
 }
 
 extension NSView {
@@ -105,13 +105,19 @@ final class IconTile: NSView {
         guard let layer else { return }
         if showsIcon {
             // Website icons are generally designed for light backgrounds.
-            layer.backgroundColor = NSColor(white: isDark ? 0.93 : 1, alpha: 1).cgColor
-            layer.borderColor = NSColor.black.withAlphaComponent(isDark ? 0 : 0.1).cgColor
+            layer.backgroundColor = NSColor(white: isDark ? 0.96 : 1, alpha: 1).cgColor
+            layer.borderColor =
+                (isDark
+                ? NSColor.white.withAlphaComponent(0.14) : NSColor.black.withAlphaComponent(0.1))
+                .cgColor
             layer.sublayers?.removeAll { $0.name == "gradient" }
         } else {
             layer.backgroundColor = tint.cgColor
-            layer.borderColor = NSColor.clear.cgColor
-            // Subtle top highlight matching standard macOS icon tiles.
+            layer.borderColor =
+                (isDark
+                ? NSColor.white.withAlphaComponent(0.18) : NSColor.black.withAlphaComponent(0.08))
+                .cgColor
+            // Soft top highlight and bottom shade matching modern macOS icon tiles.
             let gradient =
                 layer.sublayers?.first { $0.name == "gradient" } as? CAGradientLayer
                 ?? {
@@ -122,9 +128,11 @@ final class IconTile: NSView {
                 }()
             gradient.frame = layer.bounds
             gradient.colors = [
-                NSColor.white.withAlphaComponent(0.28).cgColor,
-                NSColor.white.withAlphaComponent(0).cgColor,
+                NSColor.white.withAlphaComponent(0.24).cgColor,
+                NSColor.clear.cgColor,
+                NSColor.black.withAlphaComponent(0.14).cgColor,
             ]
+            gradient.locations = [0, 0.55, 1]
         }
     }
 
@@ -167,10 +175,10 @@ final class CardView: NSView {
     override func updateLayer() {
         layer?.backgroundColor =
             (isDark
-            ? NSColor.white.withAlphaComponent(0.055) : NSColor.white.withAlphaComponent(0.9))
+            ? NSColor.white.withAlphaComponent(0.058) : NSColor.white.withAlphaComponent(0.96))
             .cgColor
         layer?.borderColor =
-            (isDark ? NSColor.white.withAlphaComponent(0.09) : NSColor.black.withAlphaComponent(0.08))
+            (isDark ? NSColor.white.withAlphaComponent(0.11) : NSColor.black.withAlphaComponent(0.075))
             .cgColor
     }
 
@@ -221,6 +229,7 @@ extension NSTextField {
 
 /// Centered placeholder view shown when a pane has no content to display.
 final class EmptyStateView: NSView {
+    private let badge = NSView()
     private let imageView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let messageLabel = NSTextField.paragraph()
@@ -228,8 +237,22 @@ final class EmptyStateView: NSView {
     /// - Parameter name: Accessibility identifier for the title label.
     init(named name: String) {
         super.init(frame: .zero)
-        imageView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 34, weight: .light)
-        imageView.contentTintColor = .tertiaryLabelColor
+        badge.wantsLayer = true
+        badge.layer?.cornerRadius = 16
+        badge.layer?.cornerCurve = .continuous
+        badge.translatesAutoresizingMaskIntoConstraints = false
+
+        imageView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 28, weight: .light)
+        imageView.contentTintColor = .secondaryLabelColor
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        badge.addSubview(imageView)
+        NSLayoutConstraint.activate([
+            badge.widthAnchor.constraint(equalToConstant: 60),
+            badge.heightAnchor.constraint(equalToConstant: 60),
+            imageView.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
+            imageView.centerYAnchor.constraint(equalTo: badge.centerYAnchor),
+        ])
+
         titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
         titleLabel.textColor = .secondaryLabelColor
         titleLabel.alignment = .center
@@ -239,11 +262,11 @@ final class EmptyStateView: NSView {
         messageLabel.textColor = .tertiaryLabelColor
         messageLabel.alignment = .center
 
-        let stack = NSStackView(views: [imageView, titleLabel, messageLabel])
+        let stack = NSStackView(views: [badge, titleLabel, messageLabel])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 6
-        stack.setCustomSpacing(12, after: imageView)
+        stack.setCustomSpacing(14, after: badge)
         addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         translatesAutoresizingMaskIntoConstraints = false
@@ -261,6 +284,20 @@ final class EmptyStateView: NSView {
         fatalError("This view is created programmatically.")
     }
 
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        badge.layer?.backgroundColor =
+            (isDark
+            ? NSColor.white.withAlphaComponent(0.05) : NSColor.black.withAlphaComponent(0.04))
+            .cgColor
+        badge.layer?.borderWidth = 0.5
+        badge.layer?.borderColor =
+            (isDark
+            ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.06))
+            .cgColor
+    }
+
     func show(_ symbol: Symbol, title: String, message: String = "") {
         imageView.image = symbol.image(title)
         titleLabel.stringValue = title
@@ -273,21 +310,22 @@ final class EmptyStateView: NSView {
 final class CountdownRing: NSView {
     private let track = CAShapeLayer()
     private let ring = CAShapeLayer()
-    private static let side: CGFloat = 16
+    private let side: CGFloat
 
-    init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
+    init(side: CGFloat = 18) {
+        self.side = side
+        super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
         wantsLayer = true
         for shape in [track, ring] {
             shape.fillColor = nil
-            shape.lineWidth = 2.5
+            shape.lineWidth = side >= 20 ? 2.75 : 2.5
             shape.lineCap = .round
             layer?.addSublayer(shape)
         }
         translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: Self.side),
-            heightAnchor.constraint(equalToConstant: Self.side),
+            widthAnchor.constraint(equalToConstant: side),
+            heightAnchor.constraint(equalToConstant: side),
         ])
         setAccessibilityElement(false)
     }
@@ -327,34 +365,151 @@ final class CountdownRing: NSView {
     }
 }
 
-/// App emblem shown on login and lock screens (accent-tinted when logged out, muted gray when locked).
+/// App emblem shown on login and lock screens, using the real NativeWarden app icon with an
+/// optional lock badge on the lock screen (falling back to an SF Symbol tile if unavailable).
 final class Emblem: NSView {
     private let imageView = NSImageView()
     private let gradient = CAGradientLayer()
+    private var lockBadge: NSView?
     private let isMuted: Bool
-    private static let side: CGFloat = 68
+    private let usesAppIcon: Bool
+    private static let side: CGFloat = 76
 
-    /// - Parameter isMuted: Whether to render with a muted gray background (used on the lock screen).
+    /// - Parameter isMuted: Whether to display the lock badge (used on the lock screen).
     init(symbol: Symbol, described description: String, isMuted: Bool = false) {
         self.isMuted = isMuted
+        let appIcon = NSImage(named: NSImage.applicationIconName) ?? NSApp?.applicationIconImage
+        self.usesAppIcon = appIcon != nil
         super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
         wantsLayer = true
-        layer?.cornerRadius = 16
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
-        layer?.addSublayer(gradient)
-
-        imageView.image = symbol.image(description)
-        imageView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 32, weight: .medium)
-        imageView.contentTintColor = .white
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(imageView)
         translatesAutoresizingMaskIntoConstraints = false
+
+        if let appIcon {
+            imageView.image = appIcon
+            imageView.imageScaling = .scaleProportionallyUpOrDown
+            imageView.setAccessibilityLabel(description)
+            imageView.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(imageView)
+            NSLayoutConstraint.activate([
+                widthAnchor.constraint(equalToConstant: Self.side),
+                heightAnchor.constraint(equalToConstant: Self.side),
+                imageView.leadingAnchor.constraint(equalTo: leadingAnchor),
+                imageView.trailingAnchor.constraint(equalTo: trailingAnchor),
+                imageView.topAnchor.constraint(equalTo: topAnchor),
+                imageView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+            if isMuted {
+                let badge = NSView()
+                badge.wantsLayer = true
+                badge.layer?.cornerRadius = 13
+                badge.layer?.masksToBounds = true
+                badge.translatesAutoresizingMaskIntoConstraints = false
+                let lockIcon = NSImageView()
+                lockIcon.image = Symbol.locked.image(description)
+                lockIcon.symbolConfiguration = NSImage.SymbolConfiguration(
+                    pointSize: 12, weight: .semibold)
+                lockIcon.contentTintColor = .labelColor
+                lockIcon.translatesAutoresizingMaskIntoConstraints = false
+                badge.addSubview(lockIcon)
+                addSubview(badge)
+                NSLayoutConstraint.activate([
+                    badge.widthAnchor.constraint(equalToConstant: 26),
+                    badge.heightAnchor.constraint(equalToConstant: 26),
+                    badge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+                    badge.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+                    lockIcon.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
+                    lockIcon.centerYAnchor.constraint(equalTo: badge.centerYAnchor),
+                ])
+                lockBadge = badge
+            }
+        } else {
+            layer?.cornerRadius = 18
+            layer?.cornerCurve = .continuous
+            layer?.masksToBounds = true
+            layer?.addSublayer(gradient)
+
+            imageView.image = symbol.image(description)
+            imageView.symbolConfiguration = NSImage.SymbolConfiguration(
+                pointSize: 34, weight: .medium)
+            imageView.contentTintColor = .white
+            imageView.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(imageView)
+            NSLayoutConstraint.activate([
+                widthAnchor.constraint(equalToConstant: Self.side),
+                heightAnchor.constraint(equalToConstant: Self.side),
+                imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
+                imageView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("This view is created programmatically.")
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        if usesAppIcon {
+            if let badgeLayer = lockBadge?.layer {
+                badgeLayer.backgroundColor =
+                    (isDark
+                    ? NSColor(white: 0.18, alpha: 0.96) : NSColor(white: 0.99, alpha: 0.98))
+                    .cgColor
+                badgeLayer.borderWidth = 1
+                badgeLayer.borderColor =
+                    (isDark
+                    ? NSColor.white.withAlphaComponent(0.18)
+                    : NSColor.black.withAlphaComponent(0.12))
+                    .cgColor
+            }
+            return
+        }
+        let base: NSColor = isMuted ? .systemGray : .controlAccentColor
+        layer?.backgroundColor = base.cgColor
+        gradient.colors = [
+            NSColor.white.withAlphaComponent(0.28).cgColor,
+            NSColor.clear.cgColor,
+            NSColor.black.withAlphaComponent(0.12).cgColor,
+        ]
+    }
+
+    override func layout() {
+        super.layout()
+        gradient.frame = bounds
+    }
+}
+
+/// Elevated rounded container card for centered authentication forms (login and unlock).
+final class AuthCardView: NSView {
+    private let card = NSView()
+
+    init(content: NSView, width: CGFloat = 396) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        translatesAutoresizingMaskIntoConstraints = false
+
+        card.wantsLayer = true
+        card.layer?.cornerRadius = 16
+        card.layer?.cornerCurve = .continuous
+        card.layer?.borderWidth = 0.5
+        card.layer?.masksToBounds = true
+        card.translatesAutoresizingMaskIntoConstraints = false
+
+        card.addSubview(content)
+        addSubview(card)
+        content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: Self.side),
-            heightAnchor.constraint(equalToConstant: Self.side),
-            imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
-            imageView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            widthAnchor.constraint(equalToConstant: width),
+            card.leadingAnchor.constraint(equalTo: leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: trailingAnchor),
+            card.topAnchor.constraint(equalTo: topAnchor),
+            card.bottomAnchor.constraint(equalTo: bottomAnchor),
+            content.topAnchor.constraint(equalTo: card.topAnchor, constant: 28),
+            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 28),
+            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
+            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -26),
         ])
     }
 
@@ -366,17 +521,194 @@ final class Emblem: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        let base: NSColor = isMuted ? .systemGray : .controlAccentColor
-        layer?.backgroundColor = base.cgColor
-        gradient.colors = [
-            NSColor.white.withAlphaComponent(0.3).cgColor,
-            NSColor.white.withAlphaComponent(0).cgColor,
-        ]
+        card.layer?.backgroundColor =
+            (isDark
+            ? NSColor(white: 0.165, alpha: 1) : NSColor(white: 0.99, alpha: 1))
+            .cgColor
+        card.layer?.borderColor =
+            (isDark
+            ? NSColor.white.withAlphaComponent(0.11) : NSColor.black.withAlphaComponent(0.08))
+            .cgColor
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = isDark ? 0.32 : 0.08
+        layer?.shadowOffset = CGSize(width: 0, height: isDark ? -6 : -4)
+        layer?.shadowRadius = isDark ? 18 : 12
+        layer?.shadowPath = CGPath(
+            roundedRect: bounds, cornerWidth: 16, cornerHeight: 16, transform: nil)
     }
 
     override func layout() {
         super.layout()
-        gradient.frame = bounds
+        layer?.shadowPath = CGPath(
+            roundedRect: bounds, cornerWidth: 16, cornerHeight: 16, transform: nil)
+    }
+}
+
+/// Borderless icon-only `NSButton` with a tactile rounded hover and press highlight.
+final class IconActionButton: NSButton {
+    private var isHovered = false { didSet { needsDisplay = true } }
+    private let side: CGFloat
+
+    /// Background tint shown while highlighted as a transient confirmation (such as Copied).
+    var confirmationTint: NSColor? {
+        didSet { needsDisplay = true }
+    }
+
+    init(
+        symbol: Symbol, described description: String, side: CGFloat = 26,
+        pointSize: CGFloat = 13, weight: NSFont.Weight = .regular,
+        target: AnyObject?, action: Selector
+    ) {
+        self.side = side
+        super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        image = symbol.image(description)
+        symbolConfiguration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+        isBordered = false
+        imagePosition = .imageOnly
+        toolTip = description
+        setAccessibilityLabel(description)
+        contentTintColor = .secondaryLabelColor
+        self.target = target
+        self.action = action
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.cornerCurve = .continuous
+        translatesAutoresizingMaskIntoConstraints = false
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: side),
+            heightAnchor.constraint(equalToConstant: side),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("This view is created programmatically.")
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas {
+            removeTrackingArea(area)
+        }
+        addTrackingArea(
+            NSTrackingArea(
+                rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = isEnabled
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+    }
+
+    override func updateLayer() {
+        guard let layer else { return }
+        if let tint = confirmationTint {
+            layer.backgroundColor = tint.withAlphaComponent(isDark ? 0.2 : 0.14).cgColor
+        } else if isHighlighted, isEnabled {
+            layer.backgroundColor = NSColor.labelColor.withAlphaComponent(isDark ? 0.16 : 0.11).cgColor
+        } else if isHovered, isEnabled {
+            layer.backgroundColor = NSColor.labelColor.withAlphaComponent(isDark ? 0.09 : 0.06).cgColor
+        } else {
+            layer.backgroundColor = NSColor.clear.cgColor
+        }
+    }
+}
+
+/// Subtle macOS keycap pill wrapping a keyboard shortcut label inside floating panels.
+final class KeycapView: NSView {
+    let label: NSTextField
+
+    init(label: NSTextField) {
+        self.label = label
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 0.5
+        translatesAutoresizingMaskIntoConstraints = false
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            label.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("This view is created programmatically.")
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor =
+            (isDark
+            ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.05))
+            .cgColor
+        layer?.borderColor =
+            (isDark
+            ? NSColor.white.withAlphaComponent(0.14) : NSColor.black.withAlphaComponent(0.12))
+            .cgColor
+    }
+}
+
+/// Soft pill surface used for subtle callouts and account identity headers.
+final class PillView: NSView {
+    private let tint: NSColor?
+
+    init(content: NSView, tint: NSColor? = nil, horizontal: CGFloat = 12, vertical: CGFloat = 8) {
+        self.tint = tint
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 0.5
+        translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontal),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -horizontal),
+            content.topAnchor.constraint(equalTo: topAnchor, constant: vertical),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -vertical),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("This view is created programmatically.")
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        if let tint {
+            layer?.backgroundColor = tint.withAlphaComponent(isDark ? 0.14 : 0.09).cgColor
+            layer?.borderColor = tint.withAlphaComponent(isDark ? 0.28 : 0.2).cgColor
+        } else {
+            layer?.backgroundColor =
+                (isDark
+                ? NSColor.white.withAlphaComponent(0.045) : NSColor.black.withAlphaComponent(0.035))
+                .cgColor
+            layer?.borderColor =
+                (isDark
+                ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.06))
+                .cgColor
+        }
     }
 }
 

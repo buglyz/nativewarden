@@ -77,19 +77,27 @@ final class SavePanelController {
         titleLabel.textColor = .secondaryLabelColor
         titleLabel.named("save.panel.title")
         let close = NSButton.symbol(
-            .close, described: String(localized: "Not Now"), target: self,
+            .close, described: String(localized: "Not Now"), side: 22, pointSize: 13, target: self,
             action: #selector(closeClicked))
         close.named("save.panel.close")
         let heading = row([titleLabel, spacer(), close])
         heading.alignment = .centerY
 
-        siteLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        let badge = IconTile(side: 32)
+        badge.show(kind: .login, icon: nil)
+
+        siteLabel.font = .systemFont(ofSize: 14.5, weight: .semibold)
         siteLabel.lineBreakMode = .byTruncatingMiddle
         siteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         siteLabel.named("save.panel.site")
+        whoseLabel.font = .systemFont(ofSize: 12.5)
         whoseLabel.lineBreakMode = .byTruncatingMiddle
         whoseLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         whoseLabel.named("save.panel.username")
+        let identity = column([siteLabel, whoseLabel], spacing: 2)
+        let summary = row([badge, identity], spacing: 10)
+        summary.alignment = .centerY
+
         whatLabel.font = .preferredFont(forTextStyle: .subheadline)
         whatLabel.textColor = .secondaryLabelColor
         // Wrap up to two lines and truncate any overflow on the final line.
@@ -105,7 +113,7 @@ final class SavePanelController {
         problemLabel.cell?.truncatesLastVisibleLine = true
         problemLabel.isHidden = true
         problemLabel.named("save.panel.problem")
-        let texts = column([siteLabel, whoseLabel, whatLabel, problemLabel], spacing: 2)
+        let texts = column([summary, whatLabel, problemLabel], spacing: 6)
 
         // Pressing Return in the password field submits the save/update action.
         passwordField.placeholderString = String(localized: "Master Password")
@@ -146,9 +154,12 @@ final class SavePanelController {
         let buttons = row([neverButton, spacer(), busy, editButton, saveButton], spacing: 8)
         buttons.alignment = .centerY
 
-        let form = column([heading, texts, asking, buttons], spacing: 10)
+        let divider = NSBox()
+        divider.boxType = .separator
+
+        let form = column([heading, texts, asking, divider, buttons], spacing: 10)
         form.translatesAutoresizingMaskIntoConstraints = false
-        for line in [heading, texts, asking, buttons] {
+        for line in [heading, texts, asking, divider, buttons] {
             line.widthAnchor.constraint(equalTo: form.widthAnchor).isActive = true
         }
         self.asking = asking

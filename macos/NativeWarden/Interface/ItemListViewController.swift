@@ -31,7 +31,8 @@ final class ItemListViewController: NSViewController, NSTableViewDataSource, NST
         tableView.addTableColumn(column)
         tableView.headerView = nil
         tableView.style = .inset
-        tableView.rowHeight = 50
+        tableView.rowHeight = 56
+        tableView.intercellSpacing = NSSize(width: 0, height: 2)
         tableView.allowsEmptySelection = true
         tableView.allowsMultipleSelection = false
         tableView.dataSource = self
@@ -136,7 +137,7 @@ final class ItemListViewController: NSViewController, NSTableViewDataSource, NST
 
 /// Row cell for a vault item, showing its icon tile, title, subtitle, and favorite star.
 private final class ItemCellView: NSTableCellView {
-    private let tile = IconTile(side: 30)
+    private let tile = IconTile(side: 34)
     private let nameLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let star = NSImageView()
@@ -148,20 +149,20 @@ private final class ItemCellView: NSTableCellView {
         nameLabel.font = .systemFont(ofSize: 13, weight: .medium)
         nameLabel.lineBreakMode = .byTruncatingTail
         subtitleLabel.lineBreakMode = .byTruncatingTail
-        subtitleLabel.font = .systemFont(ofSize: 11)
+        subtitleLabel.font = .systemFont(ofSize: 11.5)
         subtitleLabel.textColor = .secondaryLabelColor
         star.image = Symbol.favorite.image(String(localized: "Favorite"))
-        star.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
+        star.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .medium)
         star.contentTintColor = .systemYellow
         star.setContentHuggingPriority(.required, for: .horizontal)
 
         let text = NSStackView(views: [nameLabel, subtitleLabel])
         text.orientation = .vertical
         text.alignment = .leading
-        text.spacing = 2
+        text.spacing = 2.5
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let line = row([tile, text, spacer(), star], spacing: 10)
+        let line = row([tile, text, spacer(), star], spacing: 11)
         line.alignment = .centerY
         addSubview(line)
         line.translatesAutoresizingMaskIntoConstraints = false

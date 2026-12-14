@@ -19,7 +19,9 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     private let tableView = NSTableView()
     private let accountLabel = NSTextField(labelWithString: "")
     private let statusLabel = NSTextField.footnote()
-    private let syncButton = NSButton()
+    private let syncButton = IconActionButton(
+        symbol: .sync, described: String(localized: "Sync Now"), side: 26, pointSize: 12.5,
+        weight: .medium, target: nil, action: #selector(AppDelegate.syncVault(_:)))
 
     private var lines: [Line] = []
     private var shownPlacesRevision: UInt64?
@@ -60,7 +62,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         scrollView.drawsBackground = false
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
-        accountLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        accountLabel.font = .systemFont(ofSize: 11.5, weight: .medium)
         accountLabel.textColor = .secondaryLabelColor
         accountLabel.lineBreakMode = .byTruncatingMiddle
         accountLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -68,34 +70,34 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         statusLabel.named("vault.status")
 
-        syncButton.image = Symbol.sync.image(String(localized: "Sync"))
-        syncButton.isBordered = false
-        syncButton.contentTintColor = .secondaryLabelColor
-        syncButton.toolTip = String(localized: "Sync Now")
-        syncButton.setAccessibilityLabel(String(localized: "Sync Now"))
-        syncButton.target = nil
-        syncButton.action = #selector(AppDelegate.syncVault(_:))
-        syncButton.setContentHuggingPriority(.required, for: .horizontal)
         syncButton.named("vault.sync")
 
         let text = NSStackView(views: [accountLabel, statusLabel])
         text.orientation = .vertical
         text.alignment = .leading
-        text.spacing = 1
+        text.spacing = 1.5
         let footer = row([text, spacer(), syncButton], spacing: 6)
         footer.alignment = .centerY
         footer.translatesAutoresizingMaskIntoConstraints = false
 
+        let footerDivider = NSBox()
+        footerDivider.boxType = .separator
+        footerDivider.translatesAutoresizingMaskIntoConstraints = false
+
         let container = NSView()
         container.addSubview(scrollView)
+        container.addSubview(footerDivider)
         container.addSubview(footer)
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: container.topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -6),
-            footer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
-            footer.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            scrollView.bottomAnchor.constraint(equalTo: footerDivider.topAnchor),
+            footerDivider.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            footerDivider.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            footerDivider.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -8),
+            footer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
+            footer.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
             footer.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -10),
         ])
         view = container
@@ -218,7 +220,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch lines[row] {
-        case .heading(let title): title.isEmpty ? 10 : 24
+        case .heading(let title): title.isEmpty ? 12 : 26
         case .place: 28
         }
     }
@@ -348,12 +350,12 @@ private final class PlaceCellView: NSTableCellView {
         icon.setContentHuggingPriority(.required, for: .horizontal)
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        countLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        countLabel.textColor = .tertiaryLabelColor
+        countLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        countLabel.textColor = .secondaryLabelColor
         countLabel.setContentHuggingPriority(.required, for: .horizontal)
         countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let line = row([icon, nameLabel, spacer(), countLabel], spacing: 6)
+        let line = row([icon, nameLabel, spacer(), countLabel], spacing: 7)
         line.alignment = .centerY
         addSubview(line)
         line.translatesAutoresizingMaskIntoConstraints = false

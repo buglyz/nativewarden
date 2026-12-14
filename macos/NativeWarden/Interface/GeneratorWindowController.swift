@@ -15,7 +15,7 @@ final class GeneratorWindowController: NSWindowController {
         self.core = core
         self.clipboard = clipboard
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 300),
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 300),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = String(localized: "Password Generator")
         window.isReleasedWhenClosed = false
@@ -32,20 +32,21 @@ final class GeneratorWindowController: NSWindowController {
         passwordLabel.named("generator.password")
 
         let again = NSButton.symbol(
-            .generate, described: String(localized: "Generate New Password"), target: self,
-            action: #selector(generateAgain))
-        again.setContentHuggingPriority(.required, for: .horizontal)
+            .generate, described: String(localized: "Generate New Password"), side: 28,
+            pointSize: 13.5, weight: .medium, target: self, action: #selector(generateAgain))
         again.named("generator.again")
         copyButton.title = String(localized: "Copy")
+        copyButton.image = Symbol.copy.image(String(localized: "Copy"))
+        copyButton.imagePosition = .imageLeading
         copyButton.bezelStyle = .rounded
         copyButton.keyEquivalent = "\r"
         copyButton.target = self
         copyButton.action = #selector(copyPassword)
         copyButton.named("generator.copy")
 
-        let line = row([passwordLabel, again], spacing: 10)
+        let line = row([passwordLabel, again], spacing: 12)
         line.alignment = .centerY
-        let holder = NSView.rowHolding(line, top: 12)
+        let holder = NSView.rowHolding(line, top: 16)
         let preview = CardView(rows: [holder])
 
         let options = GeneratorOptionsView(core: core)
@@ -63,10 +64,10 @@ final class GeneratorWindowController: NSWindowController {
         content.addSubview(form)
         NSLayoutConstraint.activate([
             form.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
-            form.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            form.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            form.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 22),
+            form.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -22),
             form.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
-            content.widthAnchor.constraint(equalToConstant: 420),
+            content.widthAnchor.constraint(equalToConstant: 440),
         ])
         window.contentView = content
         // Pressing Return copies the password since no text fields are focused.
@@ -91,11 +92,12 @@ final class GeneratorWindowController: NSWindowController {
 
     /// Formats a password with syntax coloring and character-level wrapping so lines wrap evenly.
     static func displayed(_ password: String) -> NSAttributedString {
-        let font = NSFont.monospacedSystemFont(ofSize: 15, weight: .regular)
+        let font = NSFont.monospacedSystemFont(ofSize: 17, weight: .medium)
         let text = NSMutableAttributedString(
             attributedString: FieldRowView.colored(password, font: font))
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byCharWrapping
+        paragraph.lineSpacing = 3
         text.addAttribute(
             .paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
         return text

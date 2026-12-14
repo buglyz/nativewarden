@@ -12,8 +12,10 @@ final class UnlockViewController: NSViewController {
     private let deviceProblem = NSTextField.paragraph()
     /// Banner shown when an SSH agent request is waiting for the vault to unlock.
     private let sshNote = NSTextField.paragraph()
+    private var sshBanner: NSView?
     /// Banner shown when an auto-type request is waiting for the vault to unlock.
     private let typingNote = NSTextField.paragraph()
+    private var typingBanner: NSView?
     /// Whether a Touch ID / Apple Watch authentication prompt is currently active.
     private(set) var isAskingDevice = false
 
@@ -41,14 +43,22 @@ final class UnlockViewController: NSViewController {
         let lock = centered(
             Emblem(symbol: .locked, described: String(localized: "Locked"), isMuted: true))
 
-        accountLabel.font = .systemFont(ofSize: 20, weight: .semibold)
+        accountLabel.font = .systemFont(ofSize: 15, weight: .semibold)
         accountLabel.alignment = .center
         accountLabel.lineBreakMode = .byTruncatingMiddle
         accountLabel.named("unlock.account")
+        serverLabel.font = .systemFont(ofSize: 11.5)
         serverLabel.textColor = .secondaryLabelColor
         serverLabel.alignment = .center
         serverLabel.lineBreakMode = .byTruncatingMiddle
         serverLabel.named("unlock.server")
+
+        let title = NSTextField(labelWithString: String(localized: "Vault Locked"))
+        title.font = .systemFont(ofSize: 22, weight: .semibold)
+        title.alignment = .center
+
+        let identity = column([accountLabel, serverLabel], spacing: 2)
+        let accountPill = PillView(content: identity, horizontal: 14, vertical: 9)
 
         passwordField.named("unlock.password")
 
@@ -85,35 +95,40 @@ final class UnlockViewController: NSViewController {
         deviceProblem.isHidden = true
         deviceProblem.named("unlock.deviceProblem")
         sshNote.font = .preferredFont(forTextStyle: .subheadline)
-        sshNote.isHidden = true
         sshNote.named("unlock.sshRequest")
+        let sshBanner = PillView(content: sshNote, tint: .controlAccentColor, horizontal: 12, vertical: 8)
+        sshBanner.isHidden = true
+        self.sshBanner = sshBanner
         typingNote.font = .preferredFont(forTextStyle: .subheadline)
-        typingNote.isHidden = true
         typingNote.named("unlock.typing")
+        let typingBanner = PillView(
+            content: typingNote, tint: .controlAccentColor, horizontal: 12, vertical: 8)
+        typingBanner.isHidden = true
+        self.typingBanner = typingBanner
 
         let buttons = row([logOutButton, spacer(), spinner, deviceButton, unlockButton])
         let form = column(
             [
-                lock, accountLabel, serverLabel, sshNote, typingNote,
+                lock, title, accountPill, sshBanner, typingBanner,
                 captioned(String(localized: "Master Password"), passwordField), problemView,
                 deviceProblem, buttons,
             ], spacing: 12)
-        form.setCustomSpacing(18, after: lock)
-        form.setCustomSpacing(4, after: accountLabel)
-        form.setCustomSpacing(26, after: serverLabel)
-        form.setCustomSpacing(18, after: sshNote)
-        form.setCustomSpacing(18, after: typingNote)
-        form.setCustomSpacing(18, after: problemView)
+        form.setCustomSpacing(16, after: lock)
+        form.setCustomSpacing(12, after: title)
+        form.setCustomSpacing(20, after: accountPill)
+        form.setCustomSpacing(14, after: sshBanner)
+        form.setCustomSpacing(14, after: typingBanner)
+        form.setCustomSpacing(16, after: problemView)
         form.translatesAutoresizingMaskIntoConstraints = false
 
+        let card = AuthCardView(content: form, width: 396)
         let container = NSView()
-        container.addSubview(form)
+        container.addSubview(card)
         NSLayoutConstraint.activate([
-            form.widthAnchor.constraint(equalToConstant: 340),
-            form.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            form.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            form.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 36),
-            form.bottomAnchor.constraint(
+            card.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            card.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 28),
+            card.bottomAnchor.constraint(
                 lessThanOrEqualTo: container.bottomAnchor, constant: -24),
         ])
         view = container
@@ -250,10 +265,10 @@ final class UnlockViewController: NSViewController {
         // Show context banners if an SSH request or auto-type request is waiting for unlock.
         let waiting = snapshot.sshRequest
         sshNote.stringValue = waiting?.waitingNote ?? ""
-        sshNote.isHidden = waiting == nil
+        sshBanner?.isHidden = waiting == nil
         let typing = snapshot.typing.flatMap { $0.stage == .unlock ? $0 : nil }
         typingNote.stringValue = typing?.waitingNote ?? ""
-        typingNote.isHidden = typing == nil
+        typingBanner?.isHidden = typing == nil
         let asked = waiting.flatMap { snapshot.sshQuestion == .device ? $0 : nil }
         // Only trigger biometric prompts while this view controller is attached to a window.
         let isUp = view.window != nil

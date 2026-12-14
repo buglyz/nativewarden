@@ -133,7 +133,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         self.typing = typing
         self.typingListens = typingListens
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 300),
+            contentRect: NSRect(x: 0, y: 0, width: 496, height: 300),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = String(localized: "Settings")
         window.isReleasedWhenClosed = false
@@ -155,12 +155,26 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
             let label = NSTextField(labelWithString: setting.label)
             rows[setting] = row([label, spacer(), popUp])
         }
+        func section(_ title: String, _ card: NSView) -> NSView {
+            let heading = NSTextField.heading(title)
+            let group = NSStackView(views: [heading, card])
+            group.orientation = .vertical
+            group.alignment = .leading
+            group.spacing = 6
+            heading.translatesAutoresizingMaskIntoConstraints = false
+            card.translatesAutoresizingMaskIntoConstraints = false
+            heading.leadingAnchor.constraint(
+                equalTo: group.leadingAnchor, constant: Metrics.rowInset
+            ).isActive = true
+            card.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
+            return group
+        }
         func chosen(_ setting: Setting) -> NSView {
             Self.padded(rows[setting] ?? NSView())
         }
         func note(_ text: String) -> NSTextField {
             let note = NSTextField.paragraph(text)
-            note.font = .systemFont(ofSize: 11)
+            note.font = .systemFont(ofSize: 11.5)
             note.textColor = .secondaryLabelColor
             return note
         }
@@ -201,9 +215,18 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
             let updatesNote = note(
                 String(localized: "Asks GitHub once a day for a newer version. Nothing is downloaded until you choose to update."))
             let updates = CardView(rows: [Self.padded(column([updatesBox, updatesNote], spacing: 6))])
-            panes[.general] = column([presence, vault, updates], spacing: 14)
+            panes[.general] = column(
+                [
+                    section(String(localized: "App"), presence),
+                    section(String(localized: "Vault"), vault),
+                    section(String(localized: "Updates"), updates),
+                ], spacing: 16)
         #else
-            panes[.general] = column([presence, vault], spacing: 14)
+            panes[.general] = column(
+                [
+                    section(String(localized: "App"), presence),
+                    section(String(localized: "Vault"), vault),
+                ], spacing: 16)
         #endif
 
         // MARK: Security
@@ -230,7 +253,11 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         let locking = CardView(rows: [
             chosen(.lockTimeout), Self.padded(awayBox), chosen(.clearClipboard),
         ])
-        panes[.security] = column([locking, CardView(rows: proofs)], spacing: 14)
+        panes[.security] = column(
+            [
+                section(String(localized: "Locking & Clipboard"), locking),
+                section(String(localized: "Device Unlock"), CardView(rows: proofs)),
+            ], spacing: 16)
 
         // MARK: AutoFill
 
@@ -271,14 +298,18 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         neverNone.named("settings.never.none")
         panes[.autoFill] = column(
             [
-                CardView(rows: [Self.padded(column([autoFillLine, autoFillNote], spacing: 6))]),
-                CardView(rows: [
-                    Self.padded(column([browserBox, browserNote], spacing: 6)),
-                    Self.padded(browserOnceBox),
-                    Self.padded(column([neverTitle, neverSites, neverNone], spacing: 6)),
-                ]),
+                section(
+                    String(localized: "System AutoFill"),
+                    CardView(rows: [Self.padded(column([autoFillLine, autoFillNote], spacing: 6))])),
+                section(
+                    String(localized: "Browser Extension"),
+                    CardView(rows: [
+                        Self.padded(column([browserBox, browserNote], spacing: 6)),
+                        Self.padded(browserOnceBox),
+                        Self.padded(column([neverTitle, neverSites, neverNone], spacing: 6)),
+                    ])),
                 helpButton(for: .autoFill),
-            ], spacing: 14)
+            ], spacing: 16)
 
         // MARK: Auto-Type
 
@@ -371,10 +402,10 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         content.addSubview(form)
         NSLayoutConstraint.activate([
             form.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
-            form.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            form.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            form.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 22),
+            form.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -22),
             form.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
-            content.widthAnchor.constraint(equalToConstant: 460),
+            content.widthAnchor.constraint(equalToConstant: 496),
         ])
         window.contentView = content
 
@@ -401,7 +432,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
 
     /// Wraps a control view with standard card-row padding.
     private static func padded(_ view: NSView) -> NSView {
-        let holder = NSView.rowHolding(view, top: 9)
+        let holder = NSView.rowHolding(view, top: 11)
         return holder
     }
 

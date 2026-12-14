@@ -87,16 +87,15 @@ extension DeviceProof {
 }
 
 extension NSButton {
-    /// Creates a borderless icon-only button, such as inline field action buttons.
+    /// Creates a borderless icon-only button with tactile hover feedback, such as inline field
+    /// action buttons and detail header actions.
     static func symbol(
-        _ symbol: Symbol, described description: String, target: AnyObject?, action: Selector
-    ) -> NSButton {
-        let button = NSButton(
-            image: symbol.image(description) ?? NSImage(), target: target, action: action)
-        button.isBordered = false
-        button.toolTip = description
-        button.setAccessibilityLabel(description)
-        button.contentTintColor = .secondaryLabelColor
-        return button
+        _ symbol: Symbol, described description: String, side: CGFloat = 26,
+        pointSize: CGFloat = 13, weight: NSFont.Weight = .regular,
+        target: AnyObject?, action: Selector
+    ) -> IconActionButton {
+        IconActionButton(
+            symbol: symbol, described: description, side: side, pointSize: pointSize,
+            weight: weight, target: target, action: action)
     }
 }

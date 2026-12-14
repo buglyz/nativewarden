@@ -71,7 +71,7 @@ final class TypingPanelController {
         intoLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         intoLabel.named("typing.panel.into")
         let close = NSButton.symbol(
-            .close, described: String(localized: "Done"), target: self,
+            .close, described: String(localized: "Done"), side: 22, pointSize: 13, target: self,
             action: #selector(closeClicked))
         close.named("typing.panel.close")
         let names = NSStackView(views: [nameLabel, intoLabel])
@@ -100,7 +100,11 @@ final class TypingPanelController {
         rows.alignment = .leading
         rows.spacing = 8
 
-        form = column([heading, remembering, rows], spacing: 12)
+        let divider = NSBox()
+        divider.boxType = .separator
+
+        form = column([heading, remembering, divider, rows], spacing: 11)
+        form.setCustomSpacing(10, after: divider)
         form.translatesAutoresizingMaskIntoConstraints = false
         // Use standard macOS popover vibrancy for floating panels.
         let backing = NSVisualEffectView()
@@ -234,17 +238,24 @@ final class TypingPanelController {
             // Display the field's registered keyboard shortcut next to its Type button.
             if let shortcut = shortcuts[index] {
                 let keys = NSTextField(labelWithString: shortcut.written)
-                keys.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
+                keys.font = .monospacedDigitSystemFont(
+                    ofSize: NSFont.systemFontSize(for: .small) - 0.5, weight: .medium)
                 keys.textColor = .secondaryLabelColor
                 keys.setContentCompressionResistancePriority(.required, for: .horizontal)
                 keys.setContentHuggingPriority(.required, for: .horizontal)
                 keys.setAccessibilityLabel(String(localized: "Shortcut \(shortcut.written)"))
                 keys.named("typing.field.\(index).key")
                 button.toolTip = shortcut.written
-                parts.insert(keys, at: 2)
+                parts.insert(KeycapView(label: keys), at: 2)
             }
             let line = row(parts)
             line.alignment = .centerY
+            if index > 0 {
+                let rule = NSBox()
+                rule.boxType = .separator
+                rows.addArrangedSubview(rule)
+                rule.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+            }
             rows.addArrangedSubview(line)
             line.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
         }

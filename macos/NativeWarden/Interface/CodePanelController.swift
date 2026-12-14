@@ -23,11 +23,14 @@ final class CodePanelController {
 
     private let nameLabel = NSTextField(labelWithString: "")
     private let codeLabel = NSTextField(labelWithString: "")
-    private let ring = CountdownRing()
+    private let countdownLabel = NSTextField(labelWithString: "")
+    private let ring = CountdownRing(side: 22)
     private let copyButton: NSButton
     private let typeButton: NSButton
     private let copyKeys = NSTextField(labelWithString: "")
     private let typeKeys = NSTextField(labelWithString: "")
+    private let copyKeycap: KeycapView
+    private let typeKeycap: KeycapView
     private var offer: UInt64?
     /// Expiration timestamp and total period (in seconds) of the currently displayed code.
     private var expiry: Date?
@@ -37,6 +40,8 @@ final class CodePanelController {
     init() {
         copyButton = NSButton(title: String(localized: "Copy"), target: nil, action: nil)
         typeButton = NSButton(title: String(localized: "Type"), target: nil, action: nil)
+        copyKeycap = KeycapView(label: copyKeys)
+        typeKeycap = KeycapView(label: typeKeys)
         window = FloatingPanel(
             contentRect: NSRect(x: 0, y: 0, width: 260, height: 120),
             styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered,
@@ -62,17 +67,20 @@ final class CodePanelController {
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         nameLabel.named("code.panel.login")
         let close = NSButton.symbol(
-            .close, described: String(localized: "Done"), target: self,
+            .close, described: String(localized: "Done"), side: 22, pointSize: 13, target: self,
             action: #selector(closeClicked))
         close.named("code.panel.close")
         let heading = row([nameLabel, spacer(), close])
         heading.alignment = .centerY
 
         // Use large monospaced digits so the code is easy to read and doesn't jitter on update.
-        codeLabel.font = .monospacedDigitSystemFont(ofSize: 30, weight: .medium)
+        codeLabel.font = .monospacedDigitSystemFont(ofSize: 30, weight: .semibold)
         codeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         codeLabel.named("code.panel.code")
-        let shown = row([codeLabel, spacer(), ring], spacing: 12)
+        countdownLabel.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
+        countdownLabel.textColor = .secondaryLabelColor
+        countdownLabel.setContentHuggingPriority(.required, for: .horizontal)
+        let shown = row([codeLabel, spacer(), countdownLabel, ring], spacing: 8)
         shown.alignment = .centerY
 
         for (button, action, name) in [
@@ -85,20 +93,28 @@ final class CodePanelController {
             button.named(name)
         }
         // Display registered shortcut hints beside each action button.
-        for (keys, name) in [(copyKeys, "code.panel.copy.key"), (typeKeys, "code.panel.type.key")] {
-            keys.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
+        for (keys, cap, name) in [
+            (copyKeys, copyKeycap, "code.panel.copy.key"),
+            (typeKeys, typeKeycap, "code.panel.type.key"),
+        ] {
+            keys.font = .monospacedDigitSystemFont(
+                ofSize: NSFont.systemFontSize(for: .small) - 0.5, weight: .medium)
             keys.textColor = .secondaryLabelColor
             keys.setContentCompressionResistancePriority(.required, for: .horizontal)
             keys.setContentHuggingPriority(.required, for: .horizontal)
             keys.isHidden = true
             keys.named(name)
+            cap.isHidden = true
         }
-        let buttons = row([copyButton, copyKeys, spacer(), typeKeys, typeButton], spacing: 6)
+        let buttons = row([copyButton, copyKeycap, spacer(), typeKeycap, typeButton], spacing: 6)
         buttons.alignment = .centerY
 
-        let form = column([heading, shown, buttons], spacing: 10)
+        let divider = NSBox()
+        divider.boxType = .separator
+
+        let form = column([heading, shown, divider, buttons], spacing: 10)
         form.translatesAutoresizingMaskIntoConstraints = false
-        for line in [heading, shown, buttons] {
+        for line in [heading, shown, divider, buttons] {
             line.widthAnchor.constraint(equalTo: form.widthAnchor).isActive = true
         }
         // Use standard macOS popover vibrancy for floating panels.
@@ -143,8 +159,10 @@ final class CodePanelController {
         nameLabel.stringValue = offered.login
         // Only show the Type button when auto-type is enabled.
         typeButton.isHidden = !offered.types
-        draw(shortcuts[.copy], beside: copyButton, in: copyKeys)
-        draw(offered.types ? shortcuts[.type] : nil, beside: typeButton, in: typeKeys)
+        draw(shortcuts[.copy], beside: copyButton, in: copyKeys, cap: copyKeycap)
+        draw(
+            offered.types ? shortcuts[.type] : nil, beside: typeButton, in: typeKeys,
+            cap: typeKeycap)
         setCanType(canType)
         if isAnother {
             showCode()
@@ -189,9 +207,14 @@ final class CodePanelController {
         window.orderOut(nil)
     }
 
-    private func draw(_ shortcut: TypingShortcut?, beside button: NSButton, in keys: NSTextField) {
+    private func draw(
+        _ shortcut: TypingShortcut?, beside button: NSButton, in keys: NSTextField,
+        cap: KeycapView
+    ) {
+        let isHidden = shortcut == nil || button.isHidden
         keys.stringValue = shortcut?.written ?? ""
-        keys.isHidden = shortcut == nil || button.isHidden
+        keys.isHidden = isHidden
+        cap.isHidden = isHidden
         keys.setAccessibilityLabel(shortcut.map { String(localized: "Shortcut \($0.written)") })
         button.toolTip = shortcut?.written
     }
@@ -200,6 +223,7 @@ final class CodePanelController {
     private func showCode() {
         guard let offer, let now = code(offer) else {
             codeLabel.stringValue = ""
+            countdownLabel.stringValue = ""
             expiry = nil
             return
         }
@@ -208,14 +232,20 @@ final class CodePanelController {
         // Format into grouped digits (e.g. "123 456").
         codeLabel.stringValue = Core.grouped(now.code)
         codeLabel.setAccessibilityLabel(String(localized: "Verification code \(now.code)"))
-        ring.show(secondsLeft: now.secondsLeft, of: period)
+        updateCountdown(secondsLeft: now.secondsLeft)
+    }
+
+    private func updateCountdown(secondsLeft: Int) {
+        countdownLabel.stringValue = String(localized: "\(secondsLeft)s")
+        countdownLabel.textColor = secondsLeft <= 5 ? .systemRed : .secondaryLabelColor
+        ring.show(secondsLeft: secondsLeft, of: period)
     }
 
     private func tick() {
         guard isShown else { return }
         let secondsLeft = expiry.map { Int($0.timeIntervalSinceNow.rounded(.up)) } ?? 0
         if secondsLeft > 0 {
-            ring.show(secondsLeft: secondsLeft, of: period)
+            updateCountdown(secondsLeft: secondsLeft)
         } else {
             showCode()
         }

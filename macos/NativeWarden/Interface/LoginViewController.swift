@@ -62,9 +62,10 @@ final class LoginViewController: NSViewController, NSTextFieldDelegate {
         serverField.placeholderString = Core.defaultServer
         serverField.delegate = self
         serverField.named("login.server")
-        serverWarning.textColor = .systemOrange
-        serverWarning.font = .preferredFont(forTextStyle: .subheadline)
-        serverWarning.named("login.serverWarning")
+        let serverWarningText = serverWarning
+        serverWarningText.textColor = .systemOrange
+        serverWarningText.font = .preferredFont(forTextStyle: .subheadline)
+        serverWarningText.named("login.serverWarning")
         unencryptedBox.setButtonType(.switch)
         unencryptedBox.title = String(localized: "Allow unencrypted HTTP login anyway")
         unencryptedBox.target = self
@@ -124,20 +125,20 @@ final class LoginViewController: NSViewController, NSTextFieldDelegate {
         let form = column(
             [emblem, title, subtitle] + credentialRows + challengeRows + [problemView, buttons],
             spacing: 12)
-        form.setCustomSpacing(18, after: emblem)
+        form.setCustomSpacing(16, after: emblem)
         form.setCustomSpacing(4, after: title)
-        form.setCustomSpacing(26, after: subtitle)
-        form.setCustomSpacing(18, after: problemView)
+        form.setCustomSpacing(24, after: subtitle)
+        form.setCustomSpacing(16, after: problemView)
         form.translatesAutoresizingMaskIntoConstraints = false
 
+        let card = AuthCardView(content: form, width: 396)
         let container = NSView()
-        container.addSubview(form)
+        container.addSubview(card)
         NSLayoutConstraint.activate([
-            form.widthAnchor.constraint(equalToConstant: 340),
-            form.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            form.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            form.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 36),
-            form.bottomAnchor.constraint(
+            card.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            card.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 28),
+            card.bottomAnchor.constraint(
                 lessThanOrEqualTo: container.bottomAnchor, constant: -24),
         ])
         view = container
