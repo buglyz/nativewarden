@@ -8,8 +8,10 @@
 //
 // Lightweight by design: only listens for focus changes and inspects the single focused
 // input (its type, autocomplete attribute, and whether it is empty). No DOM scanning,
-// mutation observers, or native messaging happen here. While the button is visible, its
-// position tracks the field via `requestAnimationFrame`.
+// mutation observers, or native messaging happen here. While the button is visible, it is
+// realigned only when something may have moved the field (scrolling, resizing, or a layout
+// shift reported by an observer of the field's own position), so nothing runs while the page
+// is still.
 //
 // Actual field-matching logic lives in the NativeWarden app when a login is filled. Here
 // we use a simple local heuristic (non-new password fields, username/OTP fields, or text
@@ -36,8 +38,8 @@
   /** Lazily created popover host element for the button. */
   let button: HTMLElement | undefined;
   let shown = false;
-  /** Active `requestAnimationFrame` handle while the button is visible. */
-  let frame = 0;
+  /** Stops watching what can move the field; set while the button is visible. */
+  let unwatch: (() => void) | undefined;
   /** Last observed bounding rect string for `field` to avoid redundant style updates. */
   let where = "";
 
@@ -192,14 +194,69 @@
     });
   }
 
-  /** Keeps the button aligned with the focused field across scrolling and layout shifts. */
-  function follow(): void {
-    frame = 0;
+  /** Realigns the button after something may have moved or resized the focused field. */
+  function moved(): void {
     if (!shown || !field) return;
     // Detach if the input was removed from the DOM or lost focus without firing `focusout`.
     if (!field.isConnected || focused() !== field) return attend(null);
     put();
-    frame = requestAnimationFrame(follow);
+  }
+
+  /**
+   * Keeps the button aligned with `on` across scrolling and layout shifts without running
+   * anything while the page is still, and returns a function that stops watching.
+   *
+   * Scrolling anywhere in the page and resizing the window are heard directly, so the button
+   * moves in the same frame; a `ResizeObserver` reports changes to the field's size. Any other
+   * shift (content inserted above the field, an animation) is reported by an
+   * `IntersectionObserver` whose root is shrunk to the field's own box: as soon as the field
+   * moves, part of it leaves that box and the observer reports a smaller share, after which a
+   * new one is made around the new position.
+   */
+  function watch(on: HTMLInputElement): () => void {
+    let moves: IntersectionObserver | undefined;
+    const hug = (share = 1): void => {
+      moves?.disconnect();
+      const box = on.getBoundingClientRect();
+      // A hidden field has no box to hug; the `ResizeObserver` reports when it shows again.
+      if (box.width === 0 || box.height === 0) return;
+      const page = document.documentElement;
+      const insets = [box.top, page.clientWidth - box.right, page.clientHeight - box.bottom, box.left];
+      let first = true;
+      moves = new IntersectionObserver(
+        ([seen]) => {
+          const now = seen?.intersectionRatio ?? 0;
+          const wasFirst = first;
+          first = false;
+          if (now === share) return;
+          // The field moved: realign the button and hug the field where it is now. On the
+          // first report, a field clipped by a scroller shows only part of itself (or none),
+          // so the next observer watches for that share to change instead.
+          moved();
+          if (shown && field === on) hug(wasFirst ? now : 1);
+        },
+        { rootMargin: insets.map((inset) => `${-Math.floor(inset)}px`).join(" "), threshold: share },
+      );
+      moves.observe(on);
+    };
+    // Realigns the button, then hugs the field where it now is, unless it was let go.
+    const again = (): void => {
+      moved();
+      if (shown && field === on) hug();
+    };
+    const sized = new ResizeObserver(again);
+    const heard = { capture: true, passive: true };
+    // Scroll events do not bubble, but a capturing listener hears those of every scroller.
+    window.addEventListener("scroll", moved, heard);
+    window.addEventListener("resize", again, heard);
+    sized.observe(on);
+    hug();
+    return () => {
+      window.removeEventListener("scroll", moved, heard);
+      window.removeEventListener("resize", again, heard);
+      sized.disconnect();
+      moves?.disconnect();
+    };
   }
 
   function show(): void {
@@ -225,12 +282,12 @@
       }
     }
     put();
-    if (!frame) frame = requestAnimationFrame(follow);
+    unwatch ??= watch(field);
   }
 
   function hide(): void {
-    if (frame) cancelAnimationFrame(frame);
-    frame = 0;
+    unwatch?.();
+    unwatch = undefined;
     if (!shown) return;
     shown = false;
     button?.remove();
@@ -245,7 +302,10 @@
   /** Updates the tracked field when focus changes. */
   function attend(to: Element | null): void {
     field?.removeEventListener("input", look);
-    field = takesALogin(to) ? to : undefined;
+    const next = takesALogin(to) ? to : undefined;
+    // What watches the field's position belongs to that field.
+    if (next !== field) hide();
+    field = next;
     // Hide the button as soon as the user starts typing so it never obscures their input.
     field?.addEventListener("input", look, { passive: true });
     look();
