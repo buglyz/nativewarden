@@ -5,7 +5,9 @@
 #endif
 
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Documents.h>
 #include <winrt/Windows.System.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 
 #include "Clipboard.h"
 #include "Desktop.h"
@@ -41,6 +43,59 @@ namespace winrt::NativeWarden::implementation
             AutomationProperties::SetName(button, does);
             AutomationProperties::SetAutomationId(button, id);
             return button;
+        }
+
+        // Looks up a theme brush resource safely and clones SolidColorBrush instances so they
+        // never share cross-window visual affinity or throw on lookup failure.
+        Media::Brush ThemeBrush(wchar_t const* name)
+        {
+            try
+            {
+                auto found = Application::Current().Resources().TryLookup(box_value(name));
+                if (auto solid = found ? found.try_as<Media::SolidColorBrush>() : Media::SolidColorBrush{ nullptr })
+                {
+                    return Media::SolidColorBrush{ solid.Color() };
+                }
+                return found ? found.try_as<Media::Brush>() : Media::Brush{ nullptr };
+            }
+            catch (hresult_error const&)
+            {
+                return nullptr;
+            }
+        }
+
+        // Adds subtle Fluent pointer-over background feedback to a row inside a FieldCard,
+        // leaving High Contrast themes untouched so system contrast stays intact.
+        void EnableRowHover(Grid const& row)
+        {
+            row.Background(Media::SolidColorBrush{ Windows::UI::Color{ 0, 0, 0, 0 } });
+            row.PointerEntered([](Windows::Foundation::IInspectable const& sender, auto&&)
+            {
+                try
+                {
+                    if (Windows::UI::ViewManagement::AccessibilitySettings{}.HighContrast())
+                    {
+                        return;
+                    }
+                    if (auto brush = ThemeBrush(L"SubtleFillColorSecondaryBrush"))
+                    {
+                        if (auto grid = sender.try_as<Grid>())
+                        {
+                            grid.Background(brush);
+                        }
+                    }
+                }
+                catch (hresult_error const&)
+                {
+                }
+            });
+            row.PointerExited([](Windows::Foundation::IInspectable const& sender, auto&&)
+            {
+                if (auto grid = sender.try_as<Grid>())
+                {
+                    grid.Background(Media::SolidColorBrush{ Windows::UI::Color{ 0, 0, 0, 0 } });
+                }
+            });
         }
     }
 
@@ -365,7 +420,12 @@ namespace winrt::NativeWarden::implementation
         show(CommandTrash(), NW_COMMAND_MOVE_TO_TRASH);
         show(CommandRestore(), NW_COMMAND_RESTORE);
         show(CommandDelete(), NW_COMMAND_DELETE);
-        CommandFavorite().IsChecked(snapshot.HasDetail() && nw_snapshot_detail_favorite(snapshot.get()));
+        auto isFavorite = snapshot.HasDetail() && nw_snapshot_detail_favorite(snapshot.get());
+        CommandFavorite().IsChecked(isFavorite);
+        if (auto star = CommandFavorite().Icon().try_as<FontIcon>())
+        {
+            star.Glyph(isFavorite ? L"\uE735" : L"\uE734");
+        }
         // Only show the CommandBar overflow button when an overflow command is offered.
         auto hasMore = snapshot.Offers(NW_COMMAND_ATTACH_FILE) || snapshot.Offers(NW_COMMAND_REMOVE_SEND_PASSWORD);
         ItemCommands().OverflowButtonVisibility(hasMore ? CommandBarOverflowButtonVisibility::Visible : CommandBarOverflowButtonVisibility::Collapsed);
@@ -543,7 +603,7 @@ namespace winrt::NativeWarden::implementation
         {
             tile.Background(m_detailTile);
             // Fully qualify CornerRadius to avoid shadowing by Control::CornerRadius().
-            tile.CornerRadius(winrt::Microsoft::UI::Xaml::CornerRadius{ 10, 10, 10, 10 });
+            tile.CornerRadius(winrt::Microsoft::UI::Xaml::CornerRadius{ 12, 12, 12, 12 });
             FontIcon picture;
             picture.Glyph(m_detailGlyph);
             picture.FontSize(26);
@@ -556,6 +616,26 @@ namespace winrt::NativeWarden::implementation
     void VaultPage::ShowItems(nw::Snapshot const& snapshot)
     {
         auto raw = snapshot.get();
+        // Update the list column heading with the active scope name.
+        auto current = nw_snapshot_place_current(raw);
+        if (current < nw_snapshot_place_count(raw))
+        {
+            auto scopeName = nw::Wide(nw_snapshot_place_name(raw, current));
+            if (scopeName.empty())
+            {
+                scopeName = nw::Wide(nw_snapshot_place_folder(raw, current));
+            }
+            if (scopeName.empty())
+            {
+                scopeName = nw::Name(nw_snapshot_place_scope(raw, current), nw_snapshot_place_kind(raw, current));
+            }
+            ScopeHeading().Text(scopeName);
+        }
+        else
+        {
+            ScopeHeading().Text(nw::Name(nw_snapshot_scope(raw), nw_snapshot_scope_kind(raw)));
+        }
+
         m_rows.Clear();
         auto count = nw_snapshot_item_count(raw);
         for (size_t index = 0; index < count; ++index)
@@ -572,7 +652,8 @@ namespace winrt::NativeWarden::implementation
                 nw::Glyph(kind),
                 nw::Tile(kind),
                 hstring{ host },
-                IconOf(host)));
+                IconOf(host),
+                nw_snapshot_item_favorite(raw, index)));
         }
 
         // Display empty-state text when the list has no items or no search matches.
@@ -799,8 +880,9 @@ namespace winrt::NativeWarden::implementation
         auto named = [index](wchar_t const* part) { return hstring{ L"Attachment" + std::to_wstring(index) + L"." + part }; };
 
         Grid line;
-        line.Padding(Thickness{ 16, 10, 8, 10 });
+        line.Padding(Thickness{ 16, 12, 10, 12 });
         line.ColumnSpacing(8);
+        EnableRowHover(line);
         line.ColumnDefinitions().Append(ColumnDefinition{});
         ColumnDefinition narrow;
         narrow.Width(GridLengthHelper::Auto());
@@ -853,8 +935,9 @@ namespace winrt::NativeWarden::implementation
         auto named = [index](wchar_t const* part) { return hstring{ L"Past" + std::to_wstring(index) + L"." + part }; };
 
         Grid line;
-        line.Padding(Thickness{ 16, 10, 8, 10 });
+        line.Padding(Thickness{ 16, 12, 10, 12 });
         line.ColumnSpacing(8);
+        EnableRowHover(line);
         line.ColumnDefinitions().Append(ColumnDefinition{});
         ColumnDefinition narrow;
         narrow.Width(GridLengthHelper::Auto());
@@ -1264,8 +1347,9 @@ namespace winrt::NativeWarden::implementation
         row.plain = nw::Wide(nw_snapshot_detail_field_value(raw, index));
 
         Grid line;
-        line.Padding(Thickness{ 16, 10, 8, 10 });
+        line.Padding(Thickness{ 16, 12, 10, 12 });
         line.ColumnSpacing(8);
+        EnableRowHover(line);
         line.ColumnDefinitions().Append(ColumnDefinition{});
         ColumnDefinition narrow;
         narrow.Width(GridLengthHelper::Auto());
@@ -1274,6 +1358,7 @@ namespace winrt::NativeWarden::implementation
         // Field label (custom name if set, otherwise localized label for its role).
         StackPanel texts;
         texts.VerticalAlignment(VerticalAlignment::Center);
+        texts.Spacing(2);
         TextBlock label;
         auto own = nw::Wide(nw_snapshot_detail_field_label(raw, index));
         label.Text(own.empty() ? nw::Label(row.role) : hstring{ own });
@@ -1281,8 +1366,16 @@ namespace winrt::NativeWarden::implementation
         AutomationProperties::SetAutomationId(label, named(L"Label"));
         texts.Children().Append(label);
         row.value = TextBlock{};
-        // Use monospace styling when indicated by the core.
-        row.value.Style(style(nw_snapshot_detail_field_fixed_width(raw, index) ? L"FieldValueFixed" : L"FieldValue"));
+        // Use large tabular monospace for TOTP codes, monospace when indicated by the core.
+        if (row.role == NW_FIELD_ROLE_TOTP)
+        {
+            row.value.Style(style(L"FieldValueCode"));
+            Documents::Typography::SetNumeralAlignment(row.value, FontNumeralAlignment::Tabular);
+        }
+        else
+        {
+            row.value.Style(style(nw_snapshot_detail_field_fixed_width(raw, index) ? L"FieldValueFixed" : L"FieldValue"));
+        }
         AutomationProperties::SetAutomationId(row.value, named(L"Value"));
         texts.Children().Append(row.value);
         line.Children().Append(texts);
@@ -1296,8 +1389,8 @@ namespace winrt::NativeWarden::implementation
             // Countdown progress ring and remaining seconds for TOTP codes.
             row.ring = ProgressRing{};
             row.ring.IsIndeterminate(false);
-            row.ring.Width(20);
-            row.ring.Height(20);
+            row.ring.Width(22);
+            row.ring.Height(22);
             row.ring.Minimum(0);
             row.ring.VerticalAlignment(VerticalAlignment::Center);
             row.ring.Margin(Thickness{ 0, 0, 6, 0 });
@@ -1380,12 +1473,40 @@ namespace winrt::NativeWarden::implementation
         row.secondsLeft = code ? code->secondsLeft : 0;
         row.value.Text(code ? hstring{ nw::Core::Grouped(code->text) } : hstring{ ConcealedCode });
         row.time.Text(code ? nw::Word(L"SecondsLeft", std::to_wstring(code->secondsLeft)) : hstring{});
+        auto tintUrgent = [](FieldRow& target)
+        {
+            auto isUrgent = target.secondsLeft > 0 && target.secondsLeft <= 5;
+            if (isUrgent)
+            {
+                if (auto urgent = ThemeBrush(L"SystemFillColorCriticalBrush"))
+                {
+                    if (target.ring) { target.ring.Foreground(urgent); }
+                    if (target.time) { target.time.Foreground(urgent); }
+                }
+            }
+            else
+            {
+                if (target.ring) { target.ring.ClearValue(Control::ForegroundProperty()); }
+                if (target.time)
+                {
+                    if (auto subtle = ThemeBrush(L"TextFillColorSecondaryBrush"))
+                    {
+                        target.time.Foreground(subtle);
+                    }
+                    else
+                    {
+                        target.time.ClearValue(TextBlock::ForegroundProperty());
+                    }
+                }
+            }
+        };
         if (row.ring)
         {
             row.ring.Maximum(code ? (std::max)(code->period, 1u) : 30);
             row.ring.Value(row.secondsLeft);
             row.ring.Visibility(code ? Visibility::Visible : Visibility::Collapsed);
         }
+        tintUrgent(row);
         if (row.revealButton)
         {
             row.revealButton.Visibility(code ? Visibility::Collapsed : Visibility::Visible);
@@ -1416,6 +1537,14 @@ namespace winrt::NativeWarden::implementation
                 if (row.ring)
                 {
                     row.ring.Value(row.secondsLeft);
+                }
+                if (row.secondsLeft <= 5)
+                {
+                    if (auto urgent = ThemeBrush(L"SystemFillColorCriticalBrush"))
+                    {
+                        if (row.ring) { row.ring.Foreground(urgent); }
+                        if (row.time) { row.time.Foreground(urgent); }
+                    }
                 }
             }
             isCounting = isCounting || row.secondsLeft > 0;
@@ -1478,11 +1607,20 @@ namespace winrt::NativeWarden::implementation
         if (besideWords)
         {
             besideWords.Glyph(CopiedGlyph);
+            if (auto ok = ThemeBrush(L"SystemFillColorSuccessBrush"))
+            {
+                besideWords.Foreground(ok);
+            }
         }
         else
         {
             auto does = nw::Word(L"ActionCopied");
-            button.Content().as<FontIcon>().Glyph(CopiedGlyph);
+            auto icon = button.Content().as<FontIcon>();
+            icon.Glyph(CopiedGlyph);
+            if (auto ok = ThemeBrush(L"SystemFillColorSuccessBrush"))
+            {
+                icon.Foreground(ok);
+            }
             ToolTipService::SetToolTip(button, box_value(does));
             AutomationProperties::SetName(button, does);
         }
@@ -1498,10 +1636,13 @@ namespace winrt::NativeWarden::implementation
             if (besideWords)
             {
                 besideWords.Glyph(CopyGlyph);
+                besideWords.ClearValue(IconElement::ForegroundProperty());
                 return;
             }
             auto does = nw::Word(L"ActionCopy");
-            button.Content().as<FontIcon>().Glyph(CopyGlyph);
+            auto icon = button.Content().as<FontIcon>();
+            icon.Glyph(CopyGlyph);
+            icon.ClearValue(IconElement::ForegroundProperty());
             ToolTipService::SetToolTip(button, box_value(does));
             AutomationProperties::SetName(button, does);
         }

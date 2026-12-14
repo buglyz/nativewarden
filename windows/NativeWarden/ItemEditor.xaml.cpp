@@ -204,13 +204,32 @@ namespace winrt::NativeWarden::implementation
         Form().Children().Clear();
         m_firsts.clear();
 
-        // Title and item name.
+        // Header with item type icon tile and title.
+        auto kind = nw_draft_kind(draft);
+        StackPanel headingRow;
+        headingRow.Orientation(Orientation::Horizontal);
+        headingRow.Spacing(14);
+        headingRow.Margin(Thickness{ 0, 0, 0, 12 });
+        Border kindTile;
+        kindTile.Width(40);
+        kindTile.Height(40);
+        kindTile.CornerRadius(winrt::Microsoft::UI::Xaml::CornerRadius{ 8, 8, 8, 8 });
+        kindTile.Background(nw::Tile(kind));
+        kindTile.VerticalAlignment(VerticalAlignment::Center);
+        FontIcon kindGlyph;
+        kindGlyph.Glyph(nw::Glyph(kind));
+        kindGlyph.FontSize(18);
+        kindGlyph.Foreground(Media::SolidColorBrush{ Windows::UI::Color{ 255, 255, 255, 255 } });
+        kindTile.Child(kindGlyph);
+        headingRow.Children().Append(kindTile);
+
         TextBlock title;
-        title.Text(nw::EditorTitle(nw_draft_kind(draft), editing == NW_EDITING_NEW_ITEM));
-        title.Style(nw::Styled(L"SubtitleTextBlockStyle"));
-        title.Margin(Thickness{ 0, 0, 0, 8 });
+        title.Text(nw::EditorTitle(kind, editing == NW_EDITING_NEW_ITEM));
+        title.Style(nw::Styled(L"TitleTextBlockStyle"));
+        title.VerticalAlignment(VerticalAlignment::Center);
         AutomationProperties::SetAutomationId(title, L"EditorTitle");
-        Form().Children().Append(title);
+        headingRow.Children().Append(title);
+        Form().Children().Append(headingRow);
 
         auto name = TextField(nw::Word(L"EditorName"), nw::Wide(nw_draft_name(draft)), false, false);
         AutomationProperties::SetAutomationId(name, L"EditorName");
@@ -259,15 +278,35 @@ namespace winrt::NativeWarden::implementation
             }
             if (adds > 0)
             {
+                if (fields > 0)
+                {
+                    Border divider;
+                    divider.Style(nw::Styled(L"FieldDivider"));
+                    rows.Children().Append(divider);
+                }
                 StackPanel more;
                 more.Orientation(Orientation::Horizontal);
                 more.Spacing(4);
-                more.Padding(Thickness{ 6, 4, 6, 4 });
+                more.Padding(Thickness{ 8, 6, 8, 6 });
                 for (size_t at = 0; at < adds; ++at)
                 {
                     auto role = nw_draft_group_add(draft, group, at);
+                    auto addText = nw::AddLabel(role);
+                    StackPanel addContent;
+                    addContent.Orientation(Orientation::Horizontal);
+                    addContent.Spacing(6);
+                    FontIcon plus;
+                    plus.Glyph(L"\uE710");
+                    plus.FontSize(12);
+                    plus.VerticalAlignment(VerticalAlignment::Center);
+                    addContent.Children().Append(plus);
+                    TextBlock addLabel;
+                    addLabel.Text(addText);
+                    addLabel.VerticalAlignment(VerticalAlignment::Center);
+                    addContent.Children().Append(addLabel);
                     HyperlinkButton add;
-                    add.Content(box_value(nw::AddLabel(role)));
+                    add.Content(addContent);
+                    AutomationProperties::SetName(add, addText);
                     AutomationProperties::SetAutomationId(add, hstring{ L"Add" + std::wstring{ nw::Tag(role) } });
                     add.Click([this, role](auto&&, auto&&)
                     {
@@ -337,12 +376,8 @@ namespace winrt::NativeWarden::implementation
         auto isFixedWidth = nw_draft_field_fixed_width(draft, index);
 
         Grid line;
-        line.Padding(Thickness{ 16, 12, 12, 12 });
-        line.ColumnSpacing(8);
+        line.Padding(Thickness{ 16, 12, 16, 12 });
         line.ColumnDefinitions().Append(ColumnDefinition{});
-        ColumnDefinition narrow;
-        narrow.Width(GridLengthHelper::Auto());
-        line.ColumnDefinitions().Append(narrow);
 
         StackPanel inputs;
         inputs.Spacing(8);
@@ -685,8 +720,15 @@ namespace winrt::NativeWarden::implementation
         }
 
         line.Children().Append(inputs);
-        Grid::SetColumn(buttons, 1);
-        line.Children().Append(buttons);
+        if (buttons.Children().Size() > 0)
+        {
+            line.ColumnSpacing(8);
+            ColumnDefinition narrow;
+            narrow.Width(GridLengthHelper::Auto());
+            line.ColumnDefinitions().Append(narrow);
+            Grid::SetColumn(buttons, 1);
+            line.Children().Append(buttons);
+        }
         rows.Children().Append(line);
         if (first)
         {

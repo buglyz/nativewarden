@@ -185,10 +185,27 @@ namespace nw
     // Uses Segoe Fluent Icons glyphs matching Windows 11 system icons.
     winrt::Microsoft::UI::Xaml::Media::Brush Tile(NwItemKind kind)
     {
-        // System palette colors dark enough for crisp white glyphs in both light and dark themes.
-        auto colour = [](uint8_t red, uint8_t green, uint8_t blue)
+        // System palette colors with a subtle top-to-bottom Fluent gradient, dark enough for
+        // crisp white glyphs in both light and dark themes.
+        auto shade = [](uint8_t channel, int delta) -> uint8_t
         {
-            return winrt::Microsoft::UI::Xaml::Media::SolidColorBrush{ winrt::Windows::UI::Color{ 255, red, green, blue } };
+            auto shifted = static_cast<int>(channel) + delta;
+            return static_cast<uint8_t>(shifted < 0 ? 0 : shifted > 255 ? 255 : shifted);
+        };
+        auto colour = [&shade](uint8_t red, uint8_t green, uint8_t blue)
+        {
+            winrt::Microsoft::UI::Xaml::Media::LinearGradientBrush brush;
+            brush.StartPoint(winrt::Windows::Foundation::Point{ 0, 0 });
+            brush.EndPoint(winrt::Windows::Foundation::Point{ 0, 1 });
+            winrt::Microsoft::UI::Xaml::Media::GradientStop top;
+            top.Color(winrt::Windows::UI::Color{ 255, shade(red, 18), shade(green, 18), shade(blue, 18) });
+            top.Offset(0.0);
+            winrt::Microsoft::UI::Xaml::Media::GradientStop bottom;
+            bottom.Color(winrt::Windows::UI::Color{ 255, shade(red, -14), shade(green, -14), shade(blue, -14) });
+            bottom.Offset(1.0);
+            brush.GradientStops().Append(top);
+            brush.GradientStops().Append(bottom);
+            return brush;
         };
         switch (kind)
         {

@@ -550,6 +550,13 @@ namespace winrt::NativeWarden::implementation
             leads.Glyph(L"\uE76C");
             leads.FontSize(12);
             leads.VerticalAlignment(VerticalAlignment::Center);
+            if (auto subtle = Application::Current().Resources().TryLookup(box_value(L"TextFillColorSecondaryBrush")))
+            {
+                if (auto solid = subtle.try_as<Media::SolidColorBrush>())
+                {
+                    leads.Foreground(Media::SolidColorBrush{ solid.Color() });
+                }
+            }
             Grid::SetColumn(leads, 2);
             line.Children().Append(leads);
 
@@ -1489,15 +1496,27 @@ namespace winrt::NativeWarden::implementation
         Border card;
         card.Style(nw::Styled(L"FieldCard"));
         StackPanel shown;
-        shown.Padding(Thickness{ 24, 24, 24, 20 });
-        shown.Spacing(20);
+        shown.Padding(Thickness{ 24, 24, 24, 22 });
+        shown.Spacing(18);
+        Border previewWell;
+        previewWell.CornerRadius(winrt::Microsoft::UI::Xaml::CornerRadius{ 6, 6, 6, 6 });
+        previewWell.Padding(Thickness{ 20, 16, 20, 16 });
+        if (auto found = Application::Current().Resources().TryLookup(box_value(L"SubtleFillColorSecondaryBrush")))
+        {
+            if (auto solid = found.try_as<Media::SolidColorBrush>())
+            {
+                previewWell.Background(Media::SolidColorBrush{ solid.Color() });
+            }
+        }
         TextBlock example;
         example.Style(nw::Styled(L"FieldValueFixed"));
         example.FontSize(22);
+        example.FontWeight(Windows::UI::Text::FontWeight{ 600 });
         example.HorizontalAlignment(HorizontalAlignment::Center);
         example.TextAlignment(TextAlignment::Center);
         AutomationProperties::SetAutomationId(example, L"GeneratorExample");
-        shown.Children().Append(example);
+        previewWell.Child(example);
+        shown.Children().Append(previewWell);
         m_example = example;
         ShowAnotherPassword();
 

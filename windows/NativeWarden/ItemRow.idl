@@ -7,7 +7,7 @@ namespace NativeWarden
     [default_interface]
     runtimeclass ItemRow : Windows.Foundation.IStringable, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
-        ItemRow(String id, String name, String secondLine, String glyph, Microsoft.UI.Xaml.Media.Brush tile, String iconHost, Microsoft.UI.Xaml.Media.ImageSource icon);
+        ItemRow(String id, String name, String secondLine, String glyph, Microsoft.UI.Xaml.Media.Brush tile, String iconHost, Microsoft.UI.Xaml.Media.ImageSource icon, Boolean isFavorite);
         String Id{ get; };
         String Name{ get; };
         String SecondLine{ get; };
@@ -19,5 +19,6 @@ namespace NativeWarden
         Microsoft.UI.Xaml.Media.ImageSource Icon;
         Boolean HasIcon{ get; };
         Boolean HasNoIcon{ get; };
+        Boolean IsFavorite{ get; };
     }
 }

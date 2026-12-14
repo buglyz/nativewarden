@@ -23,9 +23,9 @@ namespace nw
     namespace
     {
         // Panel dimensions in DIPs, of the client area that holds the content (see PlaceClient).
-        constexpr int Width = 300;
-        constexpr int Height = 168;
-        constexpr int HeaderHeight = 40;
+        constexpr int Width = 344;
+        constexpr int Height = 176;
+        constexpr int HeaderHeight = 38;
 
         // Returns true if `window` belongs to the current process.
         bool IsOwn(HWND window)
@@ -110,8 +110,8 @@ namespace nw
         });
 
         Grid root;
-        root.Padding(Thickness{ 14, 4, 10, 12 });
-        for (int rows = 0; rows < 3; ++rows)
+        root.Padding(Thickness{ 16, 4, 12, 14 });
+        for (int rows = 0; rows < 4; ++rows)
         {
             RowDefinition row;
             row.Height(GridLengthHelper::Auto());
@@ -133,13 +133,12 @@ namespace nw
         AutomationProperties::SetAutomationId(m_login, L"CodePanelLogin");
         m_header.Children().Append(m_login);
         m_close = Button{};
+        m_close.Style(Styled(L"PanelCloseButton"));
         FontIcon cross;
         cross.Glyph(L"\xE8BB");
         cross.FontSize(10);
         m_close.Content(cross);
-        m_close.Padding(Thickness{ 9, 9, 9, 9 });
         m_close.IsTabStop(false);
-        m_close.VerticalAlignment(VerticalAlignment::Center);
         AutomationProperties::SetAutomationId(m_close, L"CodePanelClose");
         AutomationProperties::SetName(m_close, Word(L"TypingPanelClose"));
         ToolTipService::SetToolTip(m_close, box_value(Word(L"TypingPanelClose")));
@@ -155,35 +154,52 @@ namespace nw
         m_header.SizeChanged([this](auto&&, auto&&) { SetDragRegion(); });
         root.Children().Append(m_header);
 
-        // Code display using tabular numerals to prevent jitter, paired with a countdown ring.
+        // Code display using tabular numerals to prevent jitter, paired with seconds and countdown ring.
         Grid shown;
         shown.ColumnDefinitions().Append(ColumnDefinition{});
-        ColumnDefinition forTheRing;
-        forTheRing.Width(GridLengthHelper::Auto());
-        shown.ColumnDefinitions().Append(forTheRing);
-        shown.Margin(Thickness{ 0, 0, 6, 10 });
+        for (int extra = 0; extra < 2; ++extra)
+        {
+            ColumnDefinition part;
+            part.Width(GridLengthHelper::Auto());
+            shown.ColumnDefinitions().Append(part);
+        }
+        shown.ColumnSpacing(8);
+        shown.Margin(Thickness{ 0, 2, 4, 10 });
         m_code = TextBlock{};
         m_code.Style(Styled(L"TitleLargeTextBlockStyle"));
         Documents::Typography::SetNumeralAlignment(m_code, FontNumeralAlignment::Tabular);
         m_code.VerticalAlignment(VerticalAlignment::Center);
         AutomationProperties::SetAutomationId(m_code, L"CodePanelCode");
         shown.Children().Append(m_code);
+        m_seconds = TextBlock{};
+        m_seconds.Style(Styled(L"FieldLabel"));
+        Documents::Typography::SetNumeralAlignment(m_seconds, FontNumeralAlignment::Tabular);
+        m_seconds.VerticalAlignment(VerticalAlignment::Center);
+        Grid::SetColumn(m_seconds, 1);
+        shown.Children().Append(m_seconds);
         m_left = ProgressRing{};
         m_left.IsIndeterminate(false);
-        m_left.Width(20);
-        m_left.Height(20);
+        m_left.Width(24);
+        m_left.Height(24);
         m_left.Minimum(0);
         m_left.VerticalAlignment(VerticalAlignment::Center);
         AutomationProperties::SetAutomationId(m_left, L"CodePanelLeft");
-        Grid::SetColumn(m_left, 1);
+        Grid::SetColumn(m_left, 2);
         shown.Children().Append(m_left);
         Grid::SetRow(shown, 1);
         root.Children().Append(shown);
 
+        Border rule;
+        rule.Style(Styled(L"FieldDivider"));
+        rule.Margin(Thickness{ 0, 0, 4, 10 });
+        Grid::SetRow(rule, 2);
+        root.Children().Append(rule);
+
         // Action row: Copy on the left and Type on the right, each paired with its
-        // global shortcut hint when registered.
+        // global shortcut hint in a subtle keycap badge when registered.
         Grid buttons;
         buttons.ColumnSpacing(8);
+        buttons.Margin(Thickness{ 0, 0, 4, 0 });
         for (int column = 0; column < 5; ++column)
         {
             ColumnDefinition part;
@@ -201,27 +217,31 @@ namespace nw
             made.Click([this, use](auto&&, auto&&) { Use(use); });
             return made;
         };
-        auto keys = [](wchar_t const* id)
+        auto keycap = [](wchar_t const* id, TextBlock& textOut)
         {
-            TextBlock written;
-            written.Style(Styled(L"FieldLabel"));
-            written.VerticalAlignment(VerticalAlignment::Center);
-            written.Visibility(Visibility::Collapsed);
-            AutomationProperties::SetAutomationId(written, id);
-            return written;
+            textOut = TextBlock{};
+            textOut.Style(Styled(L"FieldLabel"));
+            textOut.VerticalAlignment(VerticalAlignment::Center);
+            textOut.Visibility(Visibility::Collapsed);
+            AutomationProperties::SetAutomationId(textOut, id);
+            Border cap;
+            cap.Style(Styled(L"KeycapBadge"));
+            cap.Child(textOut);
+            cap.Visibility(Visibility::Collapsed);
+            return cap;
         };
         m_copy = button(L"CodeCopy", L"CodePanelCopy", NW_CODE_USE_COPY);
-        m_copyKeys = keys(L"CodePanelCopyKey");
-        m_typeKeys = keys(L"CodePanelTypeKey");
+        m_copyCap = keycap(L"CodePanelCopyKey", m_copyKeys);
+        m_typeCap = keycap(L"CodePanelTypeKey", m_typeKeys);
         m_type = button(L"TypingType", L"CodePanelType", NW_CODE_USE_TYPE);
-        Grid::SetColumn(m_copyKeys, 1);
-        Grid::SetColumn(m_typeKeys, 3);
+        Grid::SetColumn(m_copyCap, 1);
+        Grid::SetColumn(m_typeCap, 3);
         Grid::SetColumn(m_type, 4);
-        for (auto const& part : { m_copy.as<UIElement>(), m_copyKeys.as<UIElement>(), m_typeKeys.as<UIElement>(), m_type.as<UIElement>() })
+        for (auto const& part : { m_copy.as<UIElement>(), m_copyCap.as<UIElement>(), m_typeCap.as<UIElement>(), m_type.as<UIElement>() })
         {
             buttons.Children().Append(part);
         }
-        Grid::SetRow(buttons, 2);
+        Grid::SetRow(buttons, 3);
         root.Children().Append(buttons);
 
         m_window.Content(root);
@@ -271,6 +291,7 @@ namespace nw
         if (!code)
         {
             m_code.Text(L"");
+            m_seconds.Text(L"");
             m_runsOut = 0;
             return;
         }
@@ -280,6 +301,7 @@ namespace nw
         m_runsOut = GetTickCount64() + static_cast<uint64_t>(code->secondsLeft) * 1000;
         m_left.Maximum(m_period);
         m_left.Value(code->secondsLeft);
+        m_seconds.Text(Word(L"SecondsLeft", std::to_wstring(code->secondsLeft)));
     }
 
     void CodePanel::Listen()
@@ -298,14 +320,15 @@ namespace nw
         {
             Use(at == 0 ? NW_CODE_USE_TYPE : NW_CODE_USE_COPY);
         });
-        auto write = [&](TextBlock const& keys, size_t at, bool isOffered)
+        auto write = [&](TextBlock const& keys, Border const& cap, size_t at, bool isOffered)
         {
             auto has = isOffered && at < given.size() && given[at] && wanted[at] != 0;
             keys.Text(has ? ShortcutWords(wanted[at]) : std::wstring{});
             keys.Visibility(has ? Visibility::Visible : Visibility::Collapsed);
+            cap.Visibility(has ? Visibility::Visible : Visibility::Collapsed);
         };
-        write(m_typeKeys, 0, m_types);
-        write(m_copyKeys, 1, true);
+        write(m_typeKeys, m_typeCap, 0, m_types);
+        write(m_copyKeys, m_copyCap, 1, true);
     }
 
     void CodePanel::Show(Snapshot const& snapshot, std::optional<RECT> const& taken)
@@ -384,7 +407,10 @@ namespace nw
         }
         else
         {
-            m_left.Value(static_cast<double>(m_runsOut - now) / 1000.0);
+            auto remaining = static_cast<double>(m_runsOut - now) / 1000.0;
+            auto whole = static_cast<uint32_t>((m_runsOut - now + 999) / 1000);
+            m_left.Value(remaining);
+            m_seconds.Text(Word(L"SecondsLeft", std::to_wstring(whole)));
         }
     }
 

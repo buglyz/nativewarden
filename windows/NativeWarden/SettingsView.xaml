@@ -53,7 +53,7 @@
                     <ColumnDefinition Width="*" MaxWidth="820" />
                 </Grid.ColumnDefinitions>
                 <!-- Content stack animated horizontally during subpage navigation; see SettingsView::Show. -->
-                <StackPanel x:Name="Rows" Spacing="4" Padding="32,4,32,32">
+                <StackPanel x:Name="Rows" Spacing="6" Padding="32,4,32,32">
                     <StackPanel.RenderTransform>
                         <TranslateTransform x:Name="Slid" />
                     </StackPanel.RenderTransform>

@@ -23,8 +23,9 @@
             </Grid>
         </ScrollViewer>
         <!-- Form action bar (Save and Cancel). -->
-        <Border Grid.Row="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Padding="24,12,24,12">
+        <Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Padding="24,14,24,14">
                 <Button x:Name="Save" x:Uid="EditorSave" Style="{StaticResource AccentButtonStyle}"
                         MinWidth="96" Click="OnSave">
                     <Button.KeyboardAccelerators>

@@ -24,11 +24,11 @@ namespace nw
     namespace
     {
         // Panel layout dimensions in DIPs, of the client area that holds the content (see PlaceClient).
-        constexpr int Width = 360;
-        constexpr int HeaderHeight = 44;
-        constexpr int RowHeight = 54;
-        // Vertical padding around the field rows.
-        constexpr int Margins = 22;
+        constexpr int Width = 368;
+        constexpr int HeaderHeight = 42;
+        constexpr int RowHeight = 56;
+        // Vertical padding around the field rows (including header divider).
+        constexpr int Margins = 28;
         // Extra height reserved when optional footer messages are visible.
         constexpr int HintHeight = 44;
         constexpr int RememberedHeight = 40;
@@ -110,8 +110,8 @@ namespace nw
         });
 
         Grid root;
-        root.Padding(Thickness{ 14, 6, 10, 12 });
-        for (int rows = 0; rows < 4; ++rows)
+        root.Padding(Thickness{ 16, 6, 12, 14 });
+        for (int rows = 0; rows < 5; ++rows)
         {
             RowDefinition row;
             row.Height(GridLengthHelper::Auto());
@@ -133,13 +133,12 @@ namespace nw
         AutomationProperties::SetAutomationId(m_login, L"TypingPanelLogin");
         m_header.Children().Append(m_login);
         m_close = Button{};
+        m_close.Style(Styled(L"PanelCloseButton"));
         FontIcon cross;
         cross.Glyph(L"");
         cross.FontSize(10);
         m_close.Content(cross);
-        m_close.Padding(Thickness{ 9, 9, 9, 9 });
         m_close.IsTabStop(false);
-        m_close.VerticalAlignment(VerticalAlignment::Center);
         AutomationProperties::SetAutomationId(m_close, L"TypingPanelClose");
         AutomationProperties::SetName(m_close, Word(L"TypingPanelClose"));
         ToolTipService::SetToolTip(m_close, box_value(Word(L"TypingPanelClose")));
@@ -155,9 +154,15 @@ namespace nw
         m_header.SizeChanged([this](auto&&, auto&&) { SetDragRegion(); });
         root.Children().Append(m_header);
 
+        Border headerRule;
+        headerRule.Style(Styled(L"FieldDivider"));
+        headerRule.Margin(Thickness{ 0, 2, 4, 4 });
+        Grid::SetRow(headerRule, 1);
+        root.Children().Append(headerRule);
+
         m_rows = StackPanel{};
-        m_rows.Spacing(2);
-        Grid::SetRow(m_rows, 1);
+        m_rows.Spacing(0);
+        Grid::SetRow(m_rows, 2);
         root.Children().Append(m_rows);
 
         // Shown while another window is in the foreground to explain why Type is disabled.
@@ -169,7 +174,7 @@ namespace nw
         m_hint.Margin(Thickness{ 0, 8, 4, 0 });
         m_hint.Visibility(Visibility::Collapsed);
         AutomationProperties::SetAutomationId(m_hint, L"TypingPanelHint");
-        Grid::SetRow(m_hint, 2);
+        Grid::SetRow(m_hint, 3);
         root.Children().Append(m_hint);
 
         // Status message for "remember this window" when requested.
@@ -179,7 +184,7 @@ namespace nw
         m_remembered.Margin(Thickness{ 0, 8, 4, 0 });
         m_remembered.Visibility(Visibility::Collapsed);
         AutomationProperties::SetAutomationId(m_remembered, L"TypingPanelRemembered");
-        Grid::SetRow(m_remembered, 3);
+        Grid::SetRow(m_remembered, 4);
         root.Children().Append(m_remembered);
 
         m_window.Content(root);
@@ -292,8 +297,16 @@ namespace nw
         {
             auto const& [label, value] = rows[at];
             auto number = std::to_wstring(at);
+            if (at > 0)
+            {
+                Border divider;
+                divider.Style(Styled(L"FieldDivider"));
+                divider.Margin(Thickness{ 0, 0, 4, 0 });
+                m_rows.Children().Append(divider);
+            }
             Grid row;
             row.MinHeight(RowHeight - 2);
+            row.Padding(Thickness{ 0, 4, 4, 4 });
             row.ColumnSpacing(10);
             row.ColumnDefinitions().Append(ColumnDefinition{});
             for (int more = 0; more < 2; ++more)
@@ -302,7 +315,7 @@ namespace nw
                 narrow.Width(GridLengthHelper::Auto());
                 row.ColumnDefinitions().Append(narrow);
             }
-            // Display the registered keyboard shortcut beside the row.
+            // Display the registered keyboard shortcut beside the row in a subtle keycap badge.
             if (at < given.size() && given[at])
             {
                 TextBlock keys;
@@ -310,8 +323,11 @@ namespace nw
                 keys.Style(Styled(L"FieldLabel"));
                 keys.VerticalAlignment(VerticalAlignment::Center);
                 AutomationProperties::SetAutomationId(keys, hstring{ L"TypingFieldKey" + number });
-                Grid::SetColumn(keys, 1);
-                row.Children().Append(keys);
+                Border cap;
+                cap.Style(Styled(L"KeycapBadge"));
+                cap.Child(keys);
+                Grid::SetColumn(cap, 1);
+                row.Children().Append(cap);
             }
             StackPanel texts;
             texts.VerticalAlignment(VerticalAlignment::Center);

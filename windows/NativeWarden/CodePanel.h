@@ -50,11 +50,14 @@ namespace nw
         winrt::Microsoft::UI::Xaml::Controls::TextBlock m_login{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::Button m_close{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock m_code{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::TextBlock m_seconds{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ProgressRing m_left{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::Button m_copy{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::Button m_type{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock m_copyKeys{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock m_typeKeys{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::Border m_copyCap{ nullptr };
+        winrt::Microsoft::UI::Xaml::Controls::Border m_typeCap{ nullptr };
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_watch{ nullptr };
 
         uint64_t m_offer{ 0 };

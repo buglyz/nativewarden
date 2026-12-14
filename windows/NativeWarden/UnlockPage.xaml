@@ -9,38 +9,46 @@
         <KeyboardAccelerator Key="Enter" Invoked="OnEnter" />
     </UserControl.KeyboardAccelerators>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Width="360" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Margin="24,32,24,48">
-            <!-- Centered app icon and lock screen heading. -->
-            <Image x:Name="Emblem" Width="72" Height="72" HorizontalAlignment="Center" Margin="0,0,0,4" />
-            <TextBlock x:Uid="UnlockTitle" Style="{StaticResource TitleTextBlockStyle}"
-                       HorizontalAlignment="Center" TextAlignment="Center" />
-            <!-- Signed-in email address and server URL. -->
-            <StackPanel Margin="0,-8,0,12">
-                <TextBlock x:Name="Account" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
-                <TextBlock x:Name="AccountServer" Style="{StaticResource CaptionTextBlockStyle}"
-                           TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Border Style="{StaticResource AuthCard}" Width="416" HorizontalAlignment="Center"
+                VerticalAlignment="Center" Margin="24,24,24,36">
+            <StackPanel Spacing="12">
+                <!-- Centered app icon and lock screen heading. -->
+                <Image x:Name="Emblem" Width="72" Height="72" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                <TextBlock x:Uid="UnlockTitle" Style="{StaticResource TitleTextBlockStyle}"
+                           HorizontalAlignment="Center" TextAlignment="Center" />
+                <!-- Signed-in email address and server URL in a quiet identity pill. -->
+                <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        CornerRadius="6" Padding="14,10,14,10" Margin="0,0,0,8">
+                    <StackPanel Spacing="2">
+                        <TextBlock x:Name="Account" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock x:Name="AccountServer" Style="{StaticResource CaptionTextBlockStyle}"
+                                   TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <PasswordBox x:Name="Password" x:Uid="UnlockPassword" />
+                <InfoBar x:Name="ProblemBar" Severity="Error" IsOpen="False" IsClosable="False" />
+                <!-- Notice shown when a pending SSH key or auto-type request is waiting for unlock. -->
+                <InfoBar x:Name="WaitingBar" Severity="Informational" IsOpen="False" IsClosable="False" />
+                <!-- Warning shown if Windows Hello failed to unlock the vault. -->
+                <InfoBar x:Name="DeviceProblem" Severity="Warning" IsOpen="False" IsClosable="True" Visibility="Collapsed" />
+
+                <!-- Primary unlock action, optional Windows Hello button, and secondary Log out link. -->
+                <Button x:Name="Submit" x:Uid="UnlockSubmit" Style="{StaticResource AccentButtonStyle}"
+                        HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="OnSubmit" />
+                <!-- Shown when Windows Hello unlock is enabled for this vault. -->
+                <Button x:Name="UseDevice" x:Uid="UnlockUseDevice" HorizontalAlignment="Stretch"
+                        Visibility="Collapsed" Click="OnUseDevice" />
+                <Grid Margin="0,4,0,0" Height="32">
+                    <HyperlinkButton x:Name="LogOut" x:Uid="UnlockLogOut" HorizontalAlignment="Center"
+                                     VerticalAlignment="Center" Click="OnLogOut" />
+                    <ProgressRing x:Name="Busy" IsActive="False" Width="20" Height="20"
+                                  HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
             </StackPanel>
-
-            <PasswordBox x:Name="Password" x:Uid="UnlockPassword" />
-            <InfoBar x:Name="ProblemBar" Severity="Error" IsOpen="False" IsClosable="False" />
-            <!-- Notice shown when a pending SSH key or auto-type request is waiting for unlock. -->
-            <InfoBar x:Name="WaitingBar" Severity="Informational" IsOpen="False" IsClosable="False" />
-            <!-- Warning shown if Windows Hello failed to unlock the vault. -->
-            <InfoBar x:Name="DeviceProblem" Severity="Warning" IsOpen="False" IsClosable="True" Visibility="Collapsed" />
-
-            <!-- Primary unlock action, optional Windows Hello button, and secondary Log out link. -->
-            <Button x:Name="Submit" x:Uid="UnlockSubmit" Style="{StaticResource AccentButtonStyle}"
-                    HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="OnSubmit" />
-            <!-- Shown when Windows Hello unlock is enabled for this vault. -->
-            <Button x:Name="UseDevice" x:Uid="UnlockUseDevice" HorizontalAlignment="Stretch"
-                    Visibility="Collapsed" Click="OnUseDevice" />
-            <Grid Margin="0,4,0,0" Height="32">
-                <HyperlinkButton x:Name="LogOut" x:Uid="UnlockLogOut" HorizontalAlignment="Center"
-                                 VerticalAlignment="Center" Click="OnLogOut" />
-                <ProgressRing x:Name="Busy" IsActive="False" Width="20" Height="20"
-                              HorizontalAlignment="Right" VerticalAlignment="Center" />
-            </Grid>
-        </StackPanel>
+        </Border>
     </ScrollViewer>
 </UserControl>

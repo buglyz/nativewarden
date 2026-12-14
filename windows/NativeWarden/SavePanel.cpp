@@ -122,7 +122,7 @@ namespace nw
         });
 
         Grid root;
-        root.Padding(Thickness{ 14, 4, 10, 12 });
+        root.Padding(Thickness{ 16, 4, 12, 14 });
         root.VerticalAlignment(VerticalAlignment::Top);
         // Resize to exact measured height once XAML has loaded and applied control templates.
         root.Loaded([this](auto&&, auto&&)
@@ -130,7 +130,7 @@ namespace nw
             m_isLoaded = true;
             Fit();
         });
-        for (int rows = 0; rows < 4; ++rows)
+        for (int rows = 0; rows < 5; ++rows)
         {
             RowDefinition row;
             row.Height(GridLengthHelper::Auto());
@@ -151,13 +151,12 @@ namespace nw
         AutomationProperties::SetAutomationId(m_title, L"SavePanelTitle");
         m_header.Children().Append(m_title);
         m_close = Button{};
+        m_close.Style(Styled(L"PanelCloseButton"));
         FontIcon cross;
         cross.Glyph(L"\xE8BB");
         cross.FontSize(10);
         m_close.Content(cross);
-        m_close.Padding(Thickness{ 9, 9, 9, 9 });
         m_close.IsTabStop(false);
-        m_close.VerticalAlignment(VerticalAlignment::Center);
         AutomationProperties::SetAutomationId(m_close, L"SavePanelClose");
         AutomationProperties::SetName(m_close, Word(L"SaveNotNow"));
         ToolTipService::SetToolTip(m_close, box_value(Word(L"SaveNotNow")));
@@ -173,22 +172,46 @@ namespace nw
         m_header.SizeChanged([this](auto&&, auto&&) { SetDragRegion(); });
         root.Children().Append(m_header);
 
-        // Site name, username, optional update summary, and optional error message.
+        // Site name, username (paired with a login icon badge), optional update summary, and errors.
         StackPanel said;
-        said.Spacing(2);
-        said.Margin(Thickness{ 0, 0, 6, 12 });
+        said.Spacing(6);
+        said.Margin(Thickness{ 0, 2, 4, 12 });
+        Grid identity;
+        identity.ColumnSpacing(10);
+        ColumnDefinition badgeCol;
+        badgeCol.Width(GridLengthHelper::Auto());
+        identity.ColumnDefinitions().Append(badgeCol);
+        identity.ColumnDefinitions().Append(ColumnDefinition{});
+        Border badge;
+        badge.Width(32);
+        badge.Height(32);
+        badge.CornerRadius(winrt::Microsoft::UI::Xaml::CornerRadius{ 8, 8, 8, 8 });
+        badge.Background(Tile(NW_ITEM_KIND_LOGIN));
+        badge.VerticalAlignment(VerticalAlignment::Center);
+        FontIcon badgeIcon;
+        badgeIcon.Glyph(Glyph(NW_ITEM_KIND_LOGIN));
+        badgeIcon.FontSize(15);
+        badgeIcon.Foreground(Media::SolidColorBrush{ Windows::UI::Color{ 255, 255, 255, 255 } });
+        badge.Child(badgeIcon);
+        identity.Children().Append(badge);
+        StackPanel names;
+        names.Spacing(1);
+        names.VerticalAlignment(VerticalAlignment::Center);
         m_site = TextBlock{};
         m_site.Style(Styled(L"BodyStrongTextBlockStyle"));
         m_site.TextWrapping(TextWrapping::NoWrap);
         m_site.TextTrimming(TextTrimming::CharacterEllipsis);
         AutomationProperties::SetAutomationId(m_site, L"SavePanelSite");
-        said.Children().Append(m_site);
+        names.Children().Append(m_site);
         m_username = TextBlock{};
         m_username.Style(Styled(L"BodyTextBlockStyle"));
         m_username.TextWrapping(TextWrapping::NoWrap);
         m_username.TextTrimming(TextTrimming::CharacterEllipsis);
         AutomationProperties::SetAutomationId(m_username, L"SavePanelUsername");
-        said.Children().Append(m_username);
+        names.Children().Append(m_username);
+        Grid::SetColumn(names, 1);
+        identity.Children().Append(names);
+        said.Children().Append(identity);
         m_what = TextBlock{};
         m_what.Style(Styled(L"FieldLabel"));
         m_what.TextWrapping(TextWrapping::Wrap);
@@ -251,6 +274,12 @@ namespace nw
         Grid::SetRow(m_asking, 2);
         root.Children().Append(m_asking);
 
+        Border rule;
+        rule.Style(Styled(L"FieldDivider"));
+        rule.Margin(Thickness{ 0, 0, 4, 10 });
+        Grid::SetRow(rule, 3);
+        root.Children().Append(rule);
+
         // Action bar: optional Never button on the left; busy indicator, optional Edit
         // button, and primary Save/Update button on the right.
         Grid buttons;
@@ -311,7 +340,7 @@ namespace nw
         m_save.Click([this](auto&&, auto&&) { Save(); });
         Grid::SetColumn(m_save, 4);
         buttons.Children().Append(m_save);
-        Grid::SetRow(buttons, 3);
+        Grid::SetRow(buttons, 4);
         root.Children().Append(buttons);
 
         m_window.Content(root);

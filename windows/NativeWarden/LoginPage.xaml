@@ -9,50 +9,53 @@
         <KeyboardAccelerator Key="Enter" Invoked="OnEnter" />
     </UserControl.KeyboardAccelerators>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Width="360" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Margin="24,32,24,48">
-            <!-- Centered app icon, heading, and subtitle. -->
-            <Image x:Name="Emblem" Width="72" Height="72" HorizontalAlignment="Center" Margin="0,0,0,4" />
-            <TextBlock x:Uid="LoginTitle" Style="{StaticResource TitleTextBlockStyle}"
-                       HorizontalAlignment="Center" TextAlignment="Center" />
-            <TextBlock x:Uid="LoginSubtitle" Margin="0,-8,0,12" TextWrapping="Wrap"
-                       HorizontalAlignment="Center" TextAlignment="Center"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Border Style="{StaticResource AuthCard}" Width="416" HorizontalAlignment="Center"
+                VerticalAlignment="Center" Margin="24,24,24,36">
+            <StackPanel Spacing="12">
+                <!-- Centered app icon, heading, and subtitle. -->
+                <Image x:Name="Emblem" Width="72" Height="72" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                <TextBlock x:Uid="LoginTitle" Style="{StaticResource TitleTextBlockStyle}"
+                           HorizontalAlignment="Center" TextAlignment="Center" />
+                <TextBlock x:Uid="LoginSubtitle" Margin="0,-6,0,10" TextWrapping="Wrap"
+                           HorizontalAlignment="Center" TextAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
-            <!-- Step 1: server URL, email address, and master password. -->
-            <StackPanel x:Name="Credentials" Spacing="12">
-                <TextBox x:Name="Server" x:Uid="LoginServer" IsSpellCheckEnabled="False"
-                         TextChanged="OnServerChanged" />
-                <InfoBar x:Name="ServerWarning" x:Uid="LoginServerWarning" Severity="Warning"
-                         IsOpen="True" IsClosable="False" Visibility="Collapsed">
-                    <CheckBox x:Name="AllowUnencrypted" x:Uid="LoginAllowUnencrypted" Margin="0,0,0,8"
-                              Checked="OnAllowUnencryptedChanged" Unchecked="OnAllowUnencryptedChanged" />
-                </InfoBar>
-                <TextBox x:Name="Email" x:Uid="LoginEmail" IsSpellCheckEnabled="False" />
-                <PasswordBox x:Name="Password" x:Uid="LoginPassword" />
-            </StackPanel>
-
-            <!-- Step 2: two-step verification or new-device verification code. -->
-            <StackPanel x:Name="Challenge" Spacing="12" Visibility="Collapsed">
-                <TextBlock x:Name="Instructions" TextWrapping="Wrap" />
-                <ComboBox x:Name="Method" x:Uid="LoginMethod" HorizontalAlignment="Stretch"
-                          SelectionChanged="OnMethodChanged" />
-                <HyperlinkButton x:Name="SendEmailCode" x:Uid="LoginSendEmailCode" Padding="0"
-                                 Click="OnSendEmailCode" />
-                <TextBox x:Name="Code" x:Uid="LoginCode" IsSpellCheckEnabled="False" />
-            </StackPanel>
-
-            <InfoBar x:Name="ProblemBar" Severity="Error" IsOpen="False" IsClosable="False" />
-
-            <Grid Margin="0,8,0,0">
-                <ProgressRing x:Name="Busy" IsActive="False" Width="20" Height="20"
-                              HorizontalAlignment="Left" VerticalAlignment="Center" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                    <Button x:Name="Submit" Style="{StaticResource AccentButtonStyle}" MinWidth="96"
-                            Click="OnSubmit" />
-                    <Button x:Name="Cancel" x:Uid="LoginCancel" MinWidth="96" Visibility="Collapsed"
-                            Click="OnCancel" />
+                <!-- Step 1: server URL, email address, and master password. -->
+                <StackPanel x:Name="Credentials" Spacing="12">
+                    <TextBox x:Name="Server" x:Uid="LoginServer" IsSpellCheckEnabled="False"
+                             TextChanged="OnServerChanged" />
+                    <InfoBar x:Name="ServerWarning" x:Uid="LoginServerWarning" Severity="Warning"
+                             IsOpen="True" IsClosable="False" Visibility="Collapsed">
+                        <CheckBox x:Name="AllowUnencrypted" x:Uid="LoginAllowUnencrypted" Margin="0,0,0,8"
+                                  Checked="OnAllowUnencryptedChanged" Unchecked="OnAllowUnencryptedChanged" />
+                    </InfoBar>
+                    <TextBox x:Name="Email" x:Uid="LoginEmail" IsSpellCheckEnabled="False" />
+                    <PasswordBox x:Name="Password" x:Uid="LoginPassword" />
                 </StackPanel>
-            </Grid>
-        </StackPanel>
+
+                <!-- Step 2: two-step verification or new-device verification code. -->
+                <StackPanel x:Name="Challenge" Spacing="12" Visibility="Collapsed">
+                    <TextBlock x:Name="Instructions" TextWrapping="Wrap" />
+                    <ComboBox x:Name="Method" x:Uid="LoginMethod" HorizontalAlignment="Stretch"
+                              SelectionChanged="OnMethodChanged" />
+                    <HyperlinkButton x:Name="SendEmailCode" x:Uid="LoginSendEmailCode" Padding="0"
+                                     Click="OnSendEmailCode" />
+                    <TextBox x:Name="Code" x:Uid="LoginCode" IsSpellCheckEnabled="False" />
+                </StackPanel>
+
+                <InfoBar x:Name="ProblemBar" Severity="Error" IsOpen="False" IsClosable="False" />
+
+                <Grid Margin="0,8,0,0">
+                    <ProgressRing x:Name="Busy" IsActive="False" Width="20" Height="20"
+                                  HorizontalAlignment="Left" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button x:Name="Submit" Style="{StaticResource AccentButtonStyle}" MinWidth="104"
+                                Click="OnSubmit" />
+                        <Button x:Name="Cancel" x:Uid="LoginCancel" MinWidth="96" Visibility="Collapsed"
+                                Click="OnCancel" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
     </ScrollViewer>
 </UserControl>

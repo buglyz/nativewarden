@@ -10,8 +10,8 @@ namespace winrt::NativeWarden::implementation
     {
         ItemRow(hstring const& id, hstring const& name, hstring const& secondLine, hstring const& glyph,
                 Microsoft::UI::Xaml::Media::Brush const& tile, hstring const& iconHost,
-                Microsoft::UI::Xaml::Media::ImageSource const& icon)
-            : m_id(id), m_name(name), m_secondLine(secondLine), m_glyph(glyph), m_tile(tile), m_iconHost(iconHost), m_icon(icon)
+                Microsoft::UI::Xaml::Media::ImageSource const& icon, bool isFavorite)
+            : m_id(id), m_name(name), m_secondLine(secondLine), m_glyph(glyph), m_tile(tile), m_iconHost(iconHost), m_icon(icon), m_isFavorite(isFavorite)
         {
         }
 
@@ -26,6 +26,7 @@ namespace winrt::NativeWarden::implementation
         void Icon(Microsoft::UI::Xaml::Media::ImageSource const& icon);
         bool HasIcon() const { return m_icon != nullptr; }
         bool HasNoIcon() const { return m_icon == nullptr; }
+        bool IsFavorite() const { return m_isFavorite; }
         hstring ToString() const { return m_name; }
 
         winrt::event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler)
@@ -42,6 +43,7 @@ namespace winrt::NativeWarden::implementation
         Microsoft::UI::Xaml::Media::Brush m_tile{ nullptr };
         hstring m_iconHost;
         Microsoft::UI::Xaml::Media::ImageSource m_icon{ nullptr };
+        bool m_isFavorite{ false };
         winrt::event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_changed;
     };
 }

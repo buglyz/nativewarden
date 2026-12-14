@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **macOS:** Refined the interface across login, lock, vault, editor, settings, password generator, and floating panels with elevated cards, hover-responsive icon buttons, subtle gradient item icons, keycap shortcut badges, and clearer verification code countdowns.
+- **Windows:** Refined the Fluent 2 interface across login, lock, vault, editor, settings, password generator, and floating panels with centered auth cards, favorite stars and scope headings in the item list, hover highlights on detail fields, larger verification code readouts, and keycap shortcut badges.
 
 ### Fixed
 
