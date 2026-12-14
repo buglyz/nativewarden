@@ -16,11 +16,35 @@ pub const DATA_DIR_VARIABLE: &str = "NW_DATA_DIR";
 pub const OPENSSH_PIPE: &str = r"\\.\pipe\openssh-ssh-agent";
 
 /// Returns the current user's home directory from the environment (used to expand `~` in SSH
-/// paths), or `None` if unset.
+/// paths and to find browsers' folders), or `None` if unset.
+///
+/// Inside the macOS App Sandbox, `HOME` is the app's own container, so the user's real home is
+/// taken from in front of it (see [`outside_container`]).
 pub fn home_dir() -> Option<PathBuf> {
-    env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+    let home = env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .filter(|home| !home.is_empty())
-        .map(PathBuf::from)
+        .map(PathBuf::from)?;
+    Some(if cfg!(target_os = "macos") {
+        outside_container(home)
+    } else {
+        home
+    })
+}
+
+/// The home directory a sandboxed macOS process's `HOME` lies in: the App Sandbox sets `HOME` to
+/// the app's container, `~/Library/Containers/<bundle identifier>/Data`. Any other path is
+/// returned as it is.
+fn outside_container(home: PathBuf) -> PathBuf {
+    let mut parts: Vec<_> = home.components().collect();
+    let is_container = parts.len() >= 4
+        && parts[parts.len() - 1].as_os_str() == "Data"
+        && parts[parts.len() - 3].as_os_str() == "Containers"
+        && parts[parts.len() - 4].as_os_str() == "Library";
+    if !is_container {
+        return home;
+    }
+    parts.truncate(parts.len() - 4);
+    parts.iter().collect()
 }
 
 /// Storage directories used by the core.
@@ -45,6 +69,16 @@ impl Paths {
     /// Resolves the platform's standard directories, or [`DATA_DIR_VARIABLE`] if set.
     pub fn from_env() -> Result<Self> {
         Self::from_env_as(None)
+    }
+
+    /// Uses `dir` for everything, unless [`DATA_DIR_VARIABLE`] is set. For a copy that must keep
+    /// its files in one place the system gives it, such as a sandboxed macOS app's app group
+    /// container.
+    pub fn from_env_in(dir: impl Into<PathBuf>) -> Self {
+        match env::var_os(DATA_DIR_VARIABLE).filter(|dir| !dir.is_empty()) {
+            Some(dir) => Self::in_dir(dir),
+            None => Self::in_dir(dir),
+        }
     }
 
     /// Resolves directories for a process that may run inside a Windows MSIX/Store package.
@@ -215,6 +249,26 @@ pub fn create_private_dir(dir: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sandboxed_home_is_taken_back_to_the_users_own() {
+        // The App Sandbox's `HOME` for an app.
+        assert_eq!(
+            outside_container(PathBuf::from(
+                "/Users/someone/Library/Containers/app.nativewarden/Data"
+            )),
+            PathBuf::from("/Users/someone")
+        );
+        // An ordinary home, and paths that only look a little like a container, are kept.
+        for kept in [
+            "/Users/someone",
+            "/Users/someone/Library/Containers/app.nativewarden",
+            "/Users/someone/Library/Containers/app.nativewarden/Data/more",
+            "/Users/someone/Documents/Containers/app.nativewarden/Data",
+        ] {
+            assert_eq!(outside_container(PathBuf::from(kept)), PathBuf::from(kept));
+        }
+    }
 
     #[test]
     fn a_package_on_windows_keeps_its_files_in_the_folder_windows_gives_it() {

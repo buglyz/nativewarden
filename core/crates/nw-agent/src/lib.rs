@@ -23,6 +23,8 @@ mod client;
 mod fill_client;
 mod process;
 pub mod protocol;
+#[cfg(target_os = "macos")]
+mod sandbox;
 mod server;
 mod ssh;
 mod stop;
@@ -47,11 +49,16 @@ pub use server::{
 pub use stop::{StopError, Stopped, runs_this_program, stop_serving};
 
 /// Resolves the default [`nw_core::Paths`], accounting for MSIX package identity on Windows
-/// (such as Microsoft Store builds) so packaged apps and their bundled CLI share the same
-/// data directory.
+/// (such as Microsoft Store builds) and for the App Sandbox on macOS (Mac App Store builds,
+/// which keep everything in their app group container), so a store app and its bundled CLI
+/// share the same data directory.
 ///
-/// This lives here rather than in `nw-core` because querying package identity requires OS
-/// APIs that the core avoids.
+/// This lives here rather than in `nw-core` because querying package identity and entitlements
+/// requires OS APIs that the core avoids.
 pub fn default_paths() -> nw_core::Result<nw_core::Paths> {
+    #[cfg(target_os = "macos")]
+    if let Some(dir) = sandbox::app_group_dir() {
+        return Ok(nw_core::Paths::from_env_in(dir));
+    }
     nw_core::Paths::from_env_as(platform::package_family().as_deref())
 }
