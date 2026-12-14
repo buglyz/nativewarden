@@ -13,6 +13,16 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     enum Pane: String, CaseIterable {
         case general, security, autoFill, typing, ssh
 
+        /// The panes shown, in order; a build without Auto-Type (see `NW_AUTOTYPE`) has no
+        /// Auto-Type pane.
+        static var allCases: [Pane] {
+            #if NW_AUTOTYPE
+                [.general, .security, .autoFill, .typing, .ssh]
+            #else
+                [.general, .security, .autoFill, .ssh]
+            #endif
+        }
+
         var label: String {
             switch self {
             case .general: String(localized: "General")

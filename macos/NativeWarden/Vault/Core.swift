@@ -71,6 +71,11 @@ final class Core {
             throw StartFailure(reason: reason ?? "Failed to start the NativeWarden core.")
         }
 
+        #if !NW_AUTOTYPE
+            // This build may not type into other apps (see `NW_AUTOTYPE`): the core keeps
+            // Auto-Type off and never offers to type.
+            nw_app_set_types_into_apps(app, false)
+        #endif
         handle = Handle(app: app, context: context)
         snapshot = Snapshot(readingFrom: app, after: nil)
         relay.core = self

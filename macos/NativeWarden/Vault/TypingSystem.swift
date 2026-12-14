@@ -111,7 +111,9 @@ private let firstFieldHotKey: UInt32 = 100
 /// Live `TypingSystem` implementation using Carbon hotkeys, Accessibility APIs, and CGEvents.
 ///
 /// All system interactions are no-ops while running as an XCTest host so tests can never affect
-/// the user's desktop.
+/// the user's desktop. A build without `NW_AUTOTYPE` (the Mac App Store's) has no Accessibility
+/// or key-posting code at all: it is never trusted, reads no other app, and types nothing, while
+/// its hotkeys and the frontmost app still serve the code panel.
 @MainActor
 final class SystemTyping: TypingSystem {
     var changed: (@MainActor () -> Void)?
@@ -133,24 +135,33 @@ final class SystemTyping: TypingSystem {
     private static let looksEvery: TimeInterval = 0.02
 
     var isTrusted: Bool {
-        guard !isHostingTests else { return false }
-        return AXIsProcessTrusted()
+        #if NW_AUTOTYPE
+            guard !isHostingTests else { return false }
+            return AXIsProcessTrusted()
+        #else
+            return false
+        #endif
     }
 
     func askToBeTrusted() {
-        guard !isHostingTests else { return }
-        // Prompt the user via the system Accessibility dialog if not yet trusted.
-        let asking = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(asking)
+        #if NW_AUTOTYPE
+            guard !isHostingTests else { return }
+            // Prompt the user via the system Accessibility dialog if not yet trusted.
+            let asking = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(asking)
+        #endif
     }
 
     func showTrustSettings() {
-        guard !isHostingTests,
-            let place = URL(
-                string:
-                    "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-        else { return }
-        NSWorkspace.shared.open(place)
+        #if NW_AUTOTYPE
+            guard !isHostingTests,
+                let place = URL(
+                    string:
+                        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+                )
+            else { return }
+            NSWorkspace.shared.open(place)
+        #endif
     }
 
     func listen(for shortcut: TypingShortcut?, pressed: @escaping @MainActor () -> Void) -> Bool {
@@ -293,6 +304,15 @@ final class SystemTyping: TypingSystem {
     /// Queries the focused window's title and frame via Accessibility, with a short timeout to
     /// avoid stalling on unresponsive apps.
     private static func window(of app: pid_t) -> (title: String?, frame: CGRect?) {
+        #if NW_AUTOTYPE
+            return focusedWindow(of: app)
+        #else
+            return (nil, nil)
+        #endif
+    }
+
+    #if NW_AUTOTYPE
+    private static func focusedWindow(of app: pid_t) -> (title: String?, frame: CGRect?) {
         guard AXIsProcessTrusted() else { return (nil, nil) }
         let element = AXUIElementCreateApplication(app)
         AXUIElementSetMessagingTimeout(element, 0.5)
@@ -310,8 +330,18 @@ final class SystemTyping: TypingSystem {
             == .success
         return (hasTitle ? title as? String : nil, frame(of: focused))
     }
+    #endif
 
     func focusedFrame() -> CGRect? {
+        #if NW_AUTOTYPE
+            return Self.focusedElementFrame()
+        #else
+            return nil
+        #endif
+    }
+
+    #if NW_AUTOTYPE
+    private static func focusedElementFrame() -> CGRect? {
         guard !isHostingTests, AXIsProcessTrusted() else { return nil }
         let everything = AXUIElementCreateSystemWide()
         // Use a short timeout to avoid stalling on unresponsive apps.
@@ -323,7 +353,7 @@ final class SystemTyping: TypingSystem {
             let focused, CFGetTypeID(focused) == AXUIElementGetTypeID()
         else { return nil }
         // Type verified via CFGetTypeID above.
-        return Self.frame(of: focused as! AXUIElement)
+        return frame(of: focused as! AXUIElement)
     }
 
     /// Reads an `AXUIElement`'s position and size attributes into a `CGRect`.
@@ -346,6 +376,7 @@ final class SystemTyping: TypingSystem {
         else { return nil }
         return CGRect(origin: origin, size: extent)
     }
+    #endif
 
     func isInFront(_ app: pid_t) -> Bool {
         guard !isHostingTests else { return false }
@@ -408,6 +439,13 @@ final class SystemTyping: TypingSystem {
     }
 
     func type(_ text: [UInt16]) {
+        #if NW_AUTOTYPE
+            post(text)
+        #endif
+    }
+
+    #if NW_AUTOTYPE
+    private func post(_ text: [UInt16]) {
         guard !isHostingTests, !text.isEmpty else { return }
         let source = CGEventSource(stateID: .combinedSessionState)
         // Post one character (or UTF-16 surrogate pair) per key-down/key-up pair; some apps only
@@ -434,4 +472,5 @@ final class SystemTyping: TypingSystem {
             usleep(1_500)
         }
     }
+    #endif
 }

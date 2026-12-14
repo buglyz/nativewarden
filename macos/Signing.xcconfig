@@ -61,6 +61,12 @@ CURRENT_PROJECT_VERSION = $(MARKETING_VERSION)
 NW_UPDATES = YES
 NW_UPDATES_CONDITION_YES = NW_UPDATES
 NW_UPDATES_CONDITION_NO =
-SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(NW_UPDATES_CONDITION_$(NW_UPDATES))
+// Auto-Type reads other apps through Accessibility and posts keystrokes into them, which the
+// App Sandbox and App Review do not allow; a build for the Mac App Store sets NW_AUTOTYPE = NO
+// and has none of that code. Its core is told so too, and keeps Auto-Type off.
+NW_AUTOTYPE = YES
+NW_AUTOTYPE_CONDITION_YES = NW_AUTOTYPE
+NW_AUTOTYPE_CONDITION_NO =
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(NW_UPDATES_CONDITION_$(NW_UPDATES)) $(NW_AUTOTYPE_CONDITION_$(NW_AUTOTYPE))
 // The public half of the Ed25519 key that updates are signed with, Sparkle's SUPublicEDKey.
 NW_UPDATE_PUBLIC_KEY = B78foaSXKhqnaMNHKBLAaTUTWijcbaQGhDu6t03gw8M=

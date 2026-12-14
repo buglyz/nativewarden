@@ -24,6 +24,8 @@ Limitation: Auto-Type cannot tell whether your cursor is inside a login field or
 
 On macOS, reading window titles and injecting keystrokes requires Accessibility permission (**System Settings → Privacy & Security → Accessibility**). NativeWarden requests it when you enable Auto-Type and shows current permission status in Settings.
 
+A Mac App Store build of NativeWarden has no Auto-Type: the App Sandbox does not let an app read other apps through Accessibility, and App Review has rejected apps that post keystrokes. Such a build is made with `NW_AUTOTYPE = NO` (see `macos/Signing.xcconfig`), which leaves out the Auto-Type settings pane, the shortcut, and all Accessibility and keystroke code, and tells the core so with `nw_app_set_types_into_apps`. The core then keeps Auto-Type off, even if `nw settings` asks to turn it on, and the verification code panel offers **Copy** but not **Type**.
+
 On macOS, Auto-Type shortcuts follow the active keyboard layout (for example, `A` follows the key that produces `a` on an AZERTY layout, falling back to the system Latin layout for non-Latin input sources) and update automatically when you switch layouts.
 
 Because modifier keys held down during a row shortcut would interfere with typed characters, macOS waits until all modifiers are released before typing (canceling if modifiers remain held for 3 seconds), while Windows releases modifiers synthetically during keystroke injection.
