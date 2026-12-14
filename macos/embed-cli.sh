@@ -28,6 +28,20 @@ arguments=(--force --sign "$identity" --identifier "${PRODUCT_BUNDLE_IDENTIFIER:
 if [ "${ENABLE_HARDENED_RUNTIME:-NO}" = YES ]; then
   arguments+=(--options runtime)
 fi
+# The App Store's nw is sandboxed like the app, and shares its app group when signed for it.
+# codesign does not expand build settings, so the team goes into a copy of the entitlements.
+if [ "${NW_APP_STORE:-NO}" = YES ]; then
+  if [ "${NW_AUTOFILL:-NO}" = YES ]; then
+    if [ -z "${DEVELOPMENT_TEAM:-}" ]; then
+      echo "error: the App Store build with NW_AUTOFILL = YES needs DEVELOPMENT_TEAM for nw's app group." >&2
+      exit 1
+    fi
+    sed "s/\$(TeamIdentifierPrefix)/$DEVELOPMENT_TEAM./g" "$SRCROOT/AppStore/nw.entitlements" > "$DERIVED_FILE_DIR/nw.entitlements"
+  else
+    cp -f "$SRCROOT/AppStore/nw.sandbox.entitlements" "$DERIVED_FILE_DIR/nw.entitlements"
+  fi
+  arguments+=(--entitlements "$DERIVED_FILE_DIR/nw.entitlements")
+fi
 # Request a secure timestamp only for signed archive/install builds so local development builds
 # work offline without contacting Apple's timestamp server.
 if [ "$identity" != - ] && [ "${ACTION:-}" = install ]; then

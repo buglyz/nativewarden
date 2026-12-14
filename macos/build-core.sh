@@ -84,6 +84,33 @@ for arch in $ARCHS; do
       echo "error: expected prebuilt nw binary for $arch at $program, but it was not found." >&2
       exit 1
     fi
+  elif [ "${NW_APP_STORE:-NO}" = YES ]; then
+    # The App Store's nw runs sandboxed on its own, from Terminal or a browser, which takes an
+    # Info.plist inside the binary to say what it is.
+    cat > "$out/nw-Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>${PRODUCT_BUNDLE_IDENTIFIER:-app.nativewarden}.nw</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>nw</string>
+	<key>CFBundleShortVersionString</key>
+	<string>${MARKETING_VERSION:-0}</string>
+	<key>CFBundleVersion</key>
+	<string>${CURRENT_PROJECT_VERSION:-0}</string>
+</dict>
+</plist>
+PLIST
+    (
+      cd "$core"
+      CARGO_TERM_COLOR=never cargo rustc --package nw-cli --bin nw --locked \
+        --target "$target" --target-dir "$build" ${profile_flag[@]+"${profile_flag[@]}"} \
+        -- -C "link-arg=-Wl,-sectcreate,__TEXT,__info_plist,$out/nw-Info.plist"
+    ) >&2
   else
     (
       cd "$core"

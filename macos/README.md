@@ -102,6 +102,24 @@ Enable NativeWarden in System Settings as described under [AutoFill](#autofill).
 
 CI-signed builds have been verified manually on macOS 27 with Safari inline suggestions and extension-to-app communication; automated tests use a mock system layer.
 
+## The Mac App Store build
+
+The `NativeWardenAppStore` target (scheme **NativeWarden App Store**) builds the same app for the Mac App Store. It shares every source file with the `NativeWarden` target and differs where the App Store requires it:
+
+- It runs in the App Sandbox, with the entitlements in `macos/AppStore/`: network access, files the user picks in an open or save panel, the app group and AutoFill when signed for them, and the browsers' `NativeMessagingHosts` folders so the browser extension can be registered.
+- It has no updater: Sparkle is not linked and its Info.plist keys are absent (`NW_UPDATES = NO`), since the App Store updates the app.
+- It has no Auto-Type (`NW_AUTOTYPE = NO`; see [Auto-Type](../docs/typing.md#auto-type)).
+- It keeps its vault, settings, and sockets in the app group container, `~/Library/Group Containers/<team>.app.nativewarden`, which the app, its AutoFill extension, and the `nw` inside it share. It does not use the `~/Library/Application Support/nativewarden` folder of a copy from GitHub Releases, so moving from one to the other means logging in again. The SSH agent's socket is in the container too.
+- The `nw` inside it is sandboxed on its own, with an Info.plist built into the binary (`app.nativewarden.nw`), so it runs from Terminal and when a browser starts it. Like any sandboxed tool, it cannot open files by path, so attaching a file to an item or sending one from the command line does not work in this build.
+
+Its product is `NativeWarden.app` too, so build one of the two app targets at a time; each scheme builds only its own. The tests run against the `NativeWarden` target. Without App Store provisioning profiles, the App Store build is only sandboxed, which is enough to try it:
+
+```sh
+xcodebuild -project macos/NativeWarden.xcodeproj -scheme "NativeWarden App Store" CODE_SIGN_IDENTITY=- NW_AUTOFILL=NO build
+```
+
+To sign it for the App Store, set `NW_AUTOFILL = YES`, `NW_APP_STORE_PROFILE` and `NW_AUTOFILL_PROFILE` to the App Store provisioning profiles for `app.nativewarden` and `app.nativewarden.autofill`, and `CODE_SIGN_IDENTITY = Apple Distribution` in `Signing.local.xcconfig` (see `macos/Signing.xcconfig`).
+
 ## Touch ID and Apple Watch
 
 Settings → Security provides independent toggles for Touch ID and Apple Watch unlock (configurable while unlocked). Your master password always remains available as a fallback.

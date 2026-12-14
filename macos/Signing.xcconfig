@@ -43,6 +43,18 @@ NW_AUTOFILL_ENTITLEMENTS_NO = AutoFillExtension/AutoFill.sandbox.entitlements
 NW_AUTOFILL_ENTITLEMENTS_YES = AutoFillExtension/AutoFill.entitlements
 NW_AUTOFILL_ENTITLEMENTS = $(NW_AUTOFILL_ENTITLEMENTS_$(NW_AUTOFILL))
 
+// The Mac App Store build: the NativeWardenAppStore target (scheme "NativeWarden App Store")
+// builds the same app sandboxed, with NW_APP_STORE = YES, NW_UPDATES = NO and NW_AUTOTYPE = NO,
+// and without Sparkle. Its entitlements are in AppStore/. With NW_AUTOFILL = YES it is signed
+// for AutoFill and the app group, with the App Store provisioning profile for app.nativewarden
+// in NW_APP_STORE_PROFILE (and the extension's in NW_AUTOFILL_PROFILE); without, it is only
+// sandboxed, which is enough to try it locally. See macos/README.md.
+NW_APP_STORE = NO
+NW_APP_STORE_PROFILE =
+NW_APP_STORE_ENTITLEMENTS_NO = AppStore/NativeWarden.sandbox.entitlements
+NW_APP_STORE_ENTITLEMENTS_YES = AppStore/NativeWarden.entitlements
+NW_APP_STORE_ENTITLEMENTS = $(NW_APP_STORE_ENTITLEMENTS_$(NW_AUTOFILL))
+
 #include? "Signing.detected.xcconfig"
 #include? "Signing.local.xcconfig"
 
