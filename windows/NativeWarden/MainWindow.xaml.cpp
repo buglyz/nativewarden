@@ -335,12 +335,22 @@ namespace winrt::NativeWarden::implementation
             return;
         }
         auto scale = bar.XamlRoot().RasterizationScale();
+        if (!(scale > 0.0))
+        {
+            return;
+        }
 
         // The window reports the room its caption buttons take in physical pixels.
+        // While minimizing or restoring, an inset can transiently be negative (for example,
+        // -8 for the invisible frame), which GridLengthHelper::FromPixels rejects with E_INVALIDARG.
         auto insets = AppWindow().TitleBar();
         auto isLeftToRight = bar.FlowDirection() == FlowDirection::LeftToRight;
         auto fit = [&](wchar_t const* name, int inset)
         {
+            if (inset < 0)
+            {
+                return;
+            }
             if (auto column = root.FindName(name).try_as<ColumnDefinition>())
             {
                 auto wanted = inset / scale;
