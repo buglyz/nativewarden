@@ -60,6 +60,24 @@ jobs:
       STORE_PUBLISHER: ${{ secrets.STORE_PUBLISHER }}
       STORE_PUBLISHER_DISPLAY_NAME: ${{ secrets.STORE_PUBLISHER_DISPLAY_NAME }}
 
+  # The Mac App Store build, signed for the App Store and uploaded to App Store Connect, where it
+  # appears in TestFlight. Submitting it for review is done in App Store Connect. Independent of
+  # the GitHub Release, which does not wait for it. See build-app-store.yml.
+  app-store:
+    needs: [release-notes, checks]
+    uses: ./.github/workflows/build-app-store.yml
+    with:
+      upload: true
+    secrets:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_STORE_CERTIFICATES_P12: ${{ secrets.APP_STORE_CERTIFICATES_P12 }}
+      APP_STORE_CERTIFICATES_PASSWORD: ${{ secrets.APP_STORE_CERTIFICATES_PASSWORD }}
+      APP_STORE_PROFILE_APP: ${{ secrets.APP_STORE_PROFILE_APP }}
+      APP_STORE_PROFILE_AUTOFILL: ${{ secrets.APP_STORE_PROFILE_AUTOFILL }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+
   # Standalone Linux `nw` CLI builds (macOS and Windows CLIs come from the app builds above).
   cli-linux-x86_64:
     uses: ./.github/workflows/build-cli-linux.yml

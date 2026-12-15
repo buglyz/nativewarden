@@ -1,0 +1,360 @@
+# Builds the Mac App Store app (the NativeWardenAppStore target, see macos/README.md), signs it
+# with the App Store certificates and provisioning profiles, and uploads it to App Store Connect,
+# where it appears in TestFlight once Apple has processed it. Submitting a build for review stays
+# a step in App Store Connect. Run by hand from the Actions tab, and by release.yml for releases.
+#
+# Secrets: APP_STORE_CERTIFICATES_P12 (Apple Distribution and Mac Installer Distribution in one
+# .p12) and APP_STORE_CERTIFICATES_PASSWORD, APP_STORE_PROFILE_APP and APP_STORE_PROFILE_AUTOFILL
+# (base64 Mac App Store Connect profiles for app.nativewarden and app.nativewarden.autofill), and
+# the APPLE_TEAM_ID and App Store Connect API key secrets the Developer ID build uses too.
+name: Build Mac App Store app
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload the build to App Store Connect (TestFlight).
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      upload:
+        description: Upload the build to App Store Connect (TestFlight).
+        type: boolean
+        default: true
+    secrets:
+      APPLE_TEAM_ID:
+        required: true
+      APP_STORE_CERTIFICATES_P12:
+        required: true
+      APP_STORE_CERTIFICATES_PASSWORD:
+        required: true
+      APP_STORE_PROFILE_APP:
+        required: true
+      APP_STORE_PROFILE_AUTOFILL:
+        required: true
+      APPLE_API_KEY:
+        required: true
+      APPLE_API_KEY_ID:
+        required: true
+      APPLE_API_ISSUER_ID:
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  app-store:
+    name: Mac App Store app
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The version comes from core/Cargo.toml. The build number must rise with every upload,
+      # also for the same version, so it is the time of the build: year, day of the year, hour
+      # and minute (UTC). The Developer ID build keeps the version as its build number for Sparkle.
+      - name: Read version
+        id: version
+        run: |
+          version=$(core/version.sh)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in core/Cargo.toml (expected v$version)."
+            exit 1
+          fi
+          build=$(date -u +%y%j%H%M | sed 's/^0*//')
+          echo "text=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Building version $version, build $build."
+
+      - uses: ./.github/actions/rust
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Check the signing secrets
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CERTIFICATES_P12: ${{ secrets.APP_STORE_CERTIFICATES_P12 }}
+          APP_STORE_CERTIFICATES_PASSWORD: ${{ secrets.APP_STORE_CERTIFICATES_PASSWORD }}
+          APP_STORE_PROFILE_APP: ${{ secrets.APP_STORE_PROFILE_APP }}
+          APP_STORE_PROFILE_AUTOFILL: ${{ secrets.APP_STORE_PROFILE_AUTOFILL }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          missing=0
+          for name in APPLE_TEAM_ID APP_STORE_CERTIFICATES_P12 APP_STORE_CERTIFICATES_PASSWORD \
+            APP_STORE_PROFILE_APP APP_STORE_PROFILE_AUTOFILL APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing secret $name. See .github/workflows/build-app-store.yml."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      # Compile the Rust core, and the App Store's nw with its Info.plist, before any certificate
+      # or key is loaded, so third-party build scripts never run next to them. Xcode then links
+      # what was built here (NW_CORE_PREBUILT=YES) without running Cargo.
+      - name: Build the core before loading signing secrets
+        working-directory: macos
+        env:
+          VERSION: ${{ steps.version.outputs.text }}
+          BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          oldest=$(xcodebuild -project NativeWarden.xcodeproj -scheme "NativeWarden App Store" \
+            -configuration Release -showBuildSettings 2> /dev/null |
+            awk '$1 == "MACOSX_DEPLOYMENT_TARGET" { print $3; exit }')
+          if [ -z "$oldest" ]; then
+            echo "::error::Could not determine MACOSX_DEPLOYMENT_TARGET from the Xcode project."
+            exit 1
+          fi
+          SRCROOT="$PWD" DERIVED_FILE_DIR="$RUNNER_TEMP/core" CONFIGURATION=Release \
+            ARCHS="arm64 x86_64" MACOSX_DEPLOYMENT_TARGET="$oldest" NW_APP_STORE=YES \
+            PRODUCT_BUNDLE_IDENTIFIER=app.nativewarden MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD" ./build-core.sh
+
+      # Import both certificates into a temporary keychain with a random password, and write the
+      # App Store Connect API key where the upload reads it.
+      - name: Set up the signing keychain
+        env:
+          APP_STORE_CERTIFICATES_P12: ${{ secrets.APP_STORE_CERTIFICATES_P12 }}
+          APP_STORE_CERTIFICATES_PASSWORD: ${{ secrets.APP_STORE_CERTIFICATES_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/certificates.p12"' EXIT
+          KEYCHAIN_PATH="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user | xargs security list-keychains -d user -s "$KEYCHAIN_PATH"
+          echo "$APP_STORE_CERTIFICATES_P12" | base64 --decode > "$RUNNER_TEMP/certificates.p12"
+          security import "$RUNNER_TEMP/certificates.p12" -k "$KEYCHAIN_PATH" \
+            -P "$APP_STORE_CERTIFICATES_PASSWORD" -f pkcs12 -x \
+            -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/xcodebuild
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" \
+            "$KEYCHAIN_PATH" > /dev/null
+
+          # The installer certificate is "Mac Installer Distribution", or "3rd Party Mac Developer
+          # Installer" when it was made before Apple renamed it. Use it by its SHA-1 hash.
+          identities=$(security find-identity -v "$KEYCHAIN_PATH")
+          signing=$(awk '/"Apple Distribution: / { print $2; exit }' <<< "$identities")
+          installer=$(awk '/"(Mac Installer Distribution|3rd Party Mac Developer Installer): / { print $2; exit }' <<< "$identities")
+          if [ -z "$signing" ] || [ -z "$installer" ]; then
+            echo "::error::APP_STORE_CERTIFICATES_P12 must hold both an Apple Distribution and a Mac Installer Distribution certificate, each with its private key."
+            exit 1
+          fi
+          echo "INSTALLER_IDENTITY=$installer" >> "$GITHUB_ENV"
+
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          echo "$APPLE_API_KEY" > "$RUNNER_TEMP/private_keys/api-key.p8"
+
+      # Check both profiles up front for clear errors, without logging the team.
+      - name: Install the provisioning profiles
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_PROFILE_APP: ${{ secrets.APP_STORE_PROFILE_APP }}
+          APP_STORE_PROFILE_AUTOFILL: ${{ secrets.APP_STORE_PROFILE_AUTOFILL }}
+        run: |
+          capability=com.apple.developer.authentication-services.autofill-credential-provider
+          read_profile() {
+            /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2> /dev/null || true
+          }
+          # install <secret> <bundle identifier> <variable for its UUID>
+          install() {
+            secret=$1 bundle=$2 variable=$3
+            file="$RUNNER_TEMP/$bundle.provisionprofile"
+            plist="$RUNNER_TEMP/$bundle.profile.plist"
+            if ! echo "${!secret}" | base64 --decode > "$file" 2> /dev/null ||
+              ! security cms -D -i "$file" -o "$plist" 2> /dev/null; then
+              echo "::error::$secret is not a valid base64-encoded provisioning profile. Encode it with: base64 -i <file>.provisionprofile"
+              exit 1
+            fi
+            uuid=$(read_profile "$plist" UUID)
+            echo "$secret: profile \"$(read_profile "$plist" Name)\" ($uuid)"
+            problems=0
+            if [ "$(read_profile "$plist" TeamIdentifier:0)" != "$APPLE_TEAM_ID" ]; then
+              echo "::error::$secret belongs to a different team than APPLE_TEAM_ID."
+              problems=1
+            fi
+            if [ "$(read_profile "$plist" Entitlements:com.apple.application-identifier)" != "$APPLE_TEAM_ID.$bundle" ]; then
+              echo "::error::$secret is not for App ID $bundle (the app and the extension each need their own profile)."
+              problems=1
+            fi
+            if [ "$(read_profile "$plist" "Entitlements:$capability")" != true ]; then
+              echo "::error::$secret does not include the AutoFill Credential Provider capability. Enable it on App ID $bundle and regenerate the profile."
+              problems=1
+            fi
+            # A development profile lists devices and a Developer ID profile covers all; a Mac
+            # App Store Connect profile does neither.
+            if [ -n "$(read_profile "$plist" ProvisionedDevices:0)" ] || [ "$(read_profile "$plist" ProvisionsAllDevices)" = true ]; then
+              echo "::error::$secret is not a Mac App Store Connect profile (create it under Distribution, Mac App Store Connect)."
+              problems=1
+            fi
+            expires=$(plutil -extract ExpirationDate raw -o - "$plist" 2> /dev/null || true)
+            if [ -n "$expires" ] && [[ "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$expires" ]]; then
+              echo "::error::$secret expired on $expires. Please regenerate the profile."
+              problems=1
+            fi
+            [ "$problems" = 0 ] || exit 1
+            for directory in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" \
+              "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+              mkdir -p "$directory"
+              cp "$file" "$directory/$uuid.provisionprofile"
+            done
+            echo "$variable=$uuid" >> "$GITHUB_ENV"
+            rm "$file" "$plist"
+          }
+          install APP_STORE_PROFILE_APP app.nativewarden APP_PROFILE
+          install APP_STORE_PROFILE_AUTOFILL app.nativewarden.autofill AUTOFILL_PROFILE
+
+      - name: Build and sign
+        working-directory: macos
+        env:
+          VERSION: ${{ steps.version.outputs.text }}
+          BUILD: ${{ steps.version.outputs.build }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcodebuild -version
+          xcodebuild archive \
+            -project NativeWarden.xcodeproj \
+            -scheme "NativeWarden App Store" \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -archivePath "$RUNNER_TEMP/NativeWarden.xcarchive" \
+            ONLY_ACTIVE_ARCH=NO \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            NW_AUTOFILL=YES \
+            NW_APP_STORE_PROFILE="$APP_PROFILE" \
+            NW_AUTOFILL_PROFILE="$AUTOFILL_PROFILE" \
+            NW_CORE_PREBUILT=YES
+
+          # The export options name the team and profiles, so they are written here, not kept
+          # in git. The same options, with "upload" for "export", upload the build later.
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy \
+            -c "Add :method string app-store-connect" \
+            -c "Add :destination string export" \
+            -c "Add :signingStyle string manual" \
+            -c "Add :signingCertificate string Apple Distribution" \
+            -c "Add :installerSigningCertificate string $INSTALLER_IDENTITY" \
+            -c "Add :teamID string $APPLE_TEAM_ID" \
+            -c "Add :provisioningProfiles dict" \
+            -c "Add :provisioningProfiles:app.nativewarden string $APP_PROFILE" \
+            -c "Add :provisioningProfiles:app.nativewarden.autofill string $AUTOFILL_PROFILE" \
+            "$options"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/NativeWarden.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$options"
+          ls "$RUNNER_TEMP/export"
+
+      # What App Review and the App Store need, checked on the app inside the package that is
+      # uploaded: every executable sandboxed, the app group and AutoFill granted to the app and
+      # its extension, no updater, nothing only development builds carry, and a signed package.
+      - name: Check the package and the app in it
+        env:
+          VERSION: ${{ steps.version.outputs.text }}
+          BUILD: ${{ steps.version.outputs.build }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          package="$RUNNER_TEMP/export/NativeWarden.pkg"
+          if [ ! -f "$package" ]; then
+            echo "::error::The export made no NativeWarden.pkg."
+            exit 1
+          fi
+          # The package's signature names the team, so only its status is shown.
+          signature=$(pkgutil --check-signature "$package" || true)
+          if ! grep -q "Status: signed" <<< "$signature"; then
+            echo "::error::NativeWarden.pkg is not signed."
+            exit 1
+          fi
+          pkgutil --expand-full "$package" "$RUNNER_TEMP/expanded"
+          app=$(find "$RUNNER_TEMP/expanded" -type d -name NativeWarden.app -prune | head -n 1)
+          if [ -z "$app" ]; then
+            echo "::error::NativeWarden.pkg holds no NativeWarden.app."
+            exit 1
+          fi
+          extension="$app/Contents/PlugIns/NativeWardenAutoFill.appex"
+          cli="$app/Contents/MacOS/nw"
+          codesign --verify --deep --strict "$app"
+          problems=0
+          fail() {
+            echo "::error::$1"
+            problems=1
+          }
+          if [ -e "$app/Contents/Frameworks/Sparkle.framework" ]; then
+            fail "The app contains Sparkle."
+          fi
+          if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" != "$VERSION" ]; then
+            fail "The app's version is not $VERSION."
+          fi
+          if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")" != "$BUILD" ]; then
+            fail "The app's build number is not $BUILD."
+          fi
+          for part in "$app" "$extension" "$cli"; do
+            name=$(basename "$part")
+            claimed=$(codesign --display --entitlements - --xml "$part" 2> /dev/null || true)
+            if ! grep -q "com.apple.security.app-sandbox" <<< "$claimed"; then
+              fail "$name is not sandboxed."
+            fi
+            if ! grep -q "<string>$APPLE_TEAM_ID.app.nativewarden</string>" <<< "$claimed"; then
+              fail "$name is not in the team's app group."
+            fi
+            if grep -q "com.apple.security.get-task-allow" <<< "$claimed"; then
+              fail "$name carries get-task-allow, which only development builds may."
+            fi
+          done
+          for part in "$app" "$extension"; do
+            claimed=$(codesign --display --entitlements - --xml "$part" 2> /dev/null || true)
+            if ! grep -q "autofill-credential-provider" <<< "$claimed"; then
+              fail "$(basename "$part") lacks the AutoFill entitlement."
+            fi
+            if [ ! -f "$part/Contents/embedded.provisionprofile" ]; then
+              fail "$(basename "$part") has no embedded provisioning profile."
+            fi
+          done
+          section=$(otool -s __TEXT __info_plist "$cli" || true)
+          if [ "$(wc -l <<< "$section")" -le 1 ]; then
+            fail "nw has no Info.plist inside it."
+          fi
+          rm -rf "$RUNNER_TEMP/expanded"
+          exit "$problems"
+
+      - name: Upload to App Store Connect
+        if: ${{ inputs.upload }}
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Set :destination upload" "$options"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/NativeWarden.xcarchive" \
+            -exportPath "$RUNNER_TEMP/uploaded" \
+            -exportOptionsPlist "$options" \
+            -authenticationKeyPath "$RUNNER_TEMP/private_keys/api-key.p8" \
+            -authenticationKeyID "$APPLE_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APPLE_API_ISSUER_ID"
+          echo "::notice::Uploaded version ${{ steps.version.outputs.text }} (build ${{ steps.version.outputs.build }}). It appears in TestFlight once App Store Connect has processed it."
+
+      - name: Clean up the signing keychain, profiles and key
+        if: ${{ always() }}
+        run: |
+          if [ -n "${KEYCHAIN_PATH:-}" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
+          rm -rf "$RUNNER_TEMP/private_keys" "$RUNNER_TEMP/ExportOptions.plist"
+          for uuid in "${APP_PROFILE:-}" "${AUTOFILL_PROFILE:-}"; do
+            [ -n "$uuid" ] || continue
+            rm -f "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$uuid.provisionprofile" \
+              "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.provisionprofile"
+          done

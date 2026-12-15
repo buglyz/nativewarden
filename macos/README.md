@@ -120,6 +120,11 @@ xcodebuild -project macos/NativeWarden.xcodeproj -scheme "NativeWarden App Store
 
 To sign it for the App Store, set `NW_AUTOFILL = YES`, `NW_APP_STORE_PROFILE` and `NW_AUTOFILL_PROFILE` to the App Store provisioning profiles for `app.nativewarden` and `app.nativewarden.autofill`, and `CODE_SIGN_IDENTITY = Apple Distribution` in `Signing.local.xcconfig` (see `macos/Signing.xcconfig`).
 
+The **Build Mac App Store app** workflow (`.github/workflows/build-app-store.yml`) builds, signs, checks, and uploads it to App Store Connect, where it appears in TestFlight once Apple has processed it; every release runs it, and it can also be started by hand from the Actions tab. Submitting a build for review is done in App Store Connect. Its build number is the time of the build (UTC year, day of the year, hour, and minute), since the App Store needs a higher one for every upload, even of the same version. It uses these repository secrets, besides `APPLE_TEAM_ID` and the App Store Connect API key the Developer ID build uses:
+
+- `APP_STORE_CERTIFICATES_P12` and `APP_STORE_CERTIFICATES_PASSWORD`: the Apple Distribution and Mac Installer Distribution certificates, with their private keys, exported together as one `.p12`.
+- `APP_STORE_PROFILE_APP` and `APP_STORE_PROFILE_AUTOFILL`: the Mac App Store Connect provisioning profiles for `app.nativewarden` and `app.nativewarden.autofill`, base64-encoded (`base64 -i <file>.provisionprofile`).
+
 ## Touch ID and Apple Watch
 
 Settings → Security provides independent toggles for Touch ID and Apple Watch unlock (configurable while unlocked). Your master password always remains available as a fallback.
