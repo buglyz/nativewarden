@@ -19,6 +19,13 @@ fi
 mkdir -p "$(dirname "$inside")"
 cp -f "$built" "$inside"
 chmod 755 "$inside"
+# nw's debug symbols (Release builds, see build-core.sh) go where Xcode collects the app's, so
+# an archive carries them and the App Store can name functions in nw's crash reports.
+if [ -d "$DERIVED_FILE_DIR/nw.dSYM" ] && [ -n "${DWARF_DSYM_FOLDER_PATH:-}" ]; then
+  mkdir -p "$DWARF_DSYM_FOLDER_PATH"
+  rm -rf "$DWARF_DSYM_FOLDER_PATH/nw.dSYM"
+  ditto "$DERIVED_FILE_DIR/nw.dSYM" "$DWARF_DSYM_FOLDER_PATH/nw.dSYM"
+fi
 
 identity=${EXPANDED_CODE_SIGN_IDENTITY:-}
 if [ -z "$identity" ]; then

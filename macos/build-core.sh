@@ -7,6 +7,7 @@
 #   libnativewarden.a              universal/single-arch static library for `$ARCHS`
 #   nativewarden-system-libs.txt   system linker flags reported by rustc
 #   nw                             bundled CLI executable (embedded by embed-cli.sh)
+#   nw.dSYM                        its debug symbols, in Release builds, for crash reports
 #
 # When `NW_CORE_PREBUILT=YES`, Cargo is skipped and previously built artifacts are packaged
 # directly. Release signing workflows use this so untrusted Cargo build scripts and proc-macros
@@ -38,8 +39,17 @@ else
   profile_flag=()
 fi
 
+# A Release nw is built with line tables packed into a dSYM beside it, so crash reports (and
+# the App Store's symbol upload) can name functions; the program itself is stripped of them.
+# Only nw: the core library linked into the app is built as before.
+nw_env=()
+if [ "$profile" = release ]; then
+  nw_env=(CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed)
+fi
+
 libraries=()
 programs=()
+symbols=()
 system_libs=""
 for arch in $ARCHS; do
   case "$arch" in
@@ -107,16 +117,23 @@ for arch in $ARCHS; do
 PLIST
     (
       cd "$core"
-      CARGO_TERM_COLOR=never cargo rustc --package nw-cli --bin nw --locked \
+      env ${nw_env[@]+"${nw_env[@]}"} CARGO_TERM_COLOR=never cargo rustc --package nw-cli --bin nw --locked \
         --target "$target" --target-dir "$build" ${profile_flag[@]+"${profile_flag[@]}"} \
         -- -C "link-arg=-Wl,-sectcreate,__TEXT,__info_plist,$out/nw-Info.plist"
     ) >&2
   else
     (
       cd "$core"
-      CARGO_TERM_COLOR=never cargo build --package nw-cli --bin nw --locked \
+      env ${nw_env[@]+"${nw_env[@]}"} CARGO_TERM_COLOR=never cargo build --package nw-cli --bin nw --locked \
         --target "$target" --target-dir "$build" ${profile_flag[@]+"${profile_flag[@]}"}
     ) >&2
+  fi
+  if [ "$profile" = release ]; then
+    if [ ! -d "$program.dSYM" ]; then
+      echo "error: expected nw's debug symbols at $program.dSYM, but they were not found." >&2
+      exit 1
+    fi
+    symbols+=("$program.dSYM")
   fi
 
   libraries+=("$library")
@@ -162,4 +179,27 @@ if [ "${#programs[@]}" -eq 1 ]; then
 else
   lipo -create "${programs[@]}" -output "$out/nw.new"
 fi
+
+# One dSYM for every architecture of nw, as the app's own: the DWARF of each architecture in one
+# universal file, with each architecture's relocations. Its UUIDs match nw's, which keeps them
+# when stripped of the debug symbols the dSYM now holds.
+rm -rf "$out/nw.dSYM.new"
+if [ "${#symbols[@]}" -gt 0 ]; then
+  cp -RL "${symbols[0]}" "$out/nw.dSYM.new"
+  if [ "${#symbols[@]}" -gt 1 ]; then
+    lipo -create "${symbols[@]/%//Contents/Resources/DWARF/nw}" \
+      -output "$out/nw.dSYM.new/Contents/Resources/DWARF/nw"
+    for symbol in "${symbols[@]}"; do
+      if [ -d "$symbol/Contents/Resources/Relocations" ]; then
+        mkdir -p "$out/nw.dSYM.new/Contents/Resources/Relocations"
+        cp -RL "$symbol/Contents/Resources/Relocations/." "$out/nw.dSYM.new/Contents/Resources/Relocations/"
+      fi
+    done
+  fi
+  strip -S "$out/nw.new"
+fi
 replace_if_changed "$out/nw.new" "$out/nw"
+rm -rf "$out/nw.dSYM"
+if [ -d "$out/nw.dSYM.new" ]; then
+  mv "$out/nw.dSYM.new" "$out/nw.dSYM"
+fi
