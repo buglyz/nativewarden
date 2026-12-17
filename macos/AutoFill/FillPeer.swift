@@ -6,8 +6,10 @@ import Security
 ///
 /// Because the shared App Group socket carries credentials (including the master password), both
 /// the host app and the AutoFill extension verify the peer's live audit token before exchanging
-/// data. The peer must be signed by the same Apple Development / Developer ID team and carry the
-/// exact counterpart bundle identifier (app <-> `.autofill` extension).
+/// data. The peer must carry the exact counterpart bundle identifier (app <-> `.autofill`
+/// extension), be signed for the same team, and be signed either with one of that team's own
+/// certificates (Apple Development, Developer ID, Apple Distribution) or by Apple for the Mac App
+/// Store or TestFlight, which re-sign the app with Apple's own certificates.
 ///
 /// Both the team ID and bundle identifier are read dynamically from this process's own signature.
 enum FillPeer {
@@ -44,8 +46,13 @@ enum FillPeer {
             : identifier + extensionSuffix
     }
 
-    /// Builds a macOS code signing requirement matching an Apple-rooted certificate for `team`
-    /// and `identifier`, returning `nil` if either input contains unexpected characters.
+    /// Builds a macOS code signing requirement matching an Apple-rooted signature of `identifier`,
+    /// made with a certificate of `team` or with Apple's Mac App Store or TestFlight certificate,
+    /// returning `nil` if either input contains unexpected characters.
+    ///
+    /// Apple's store certificates name Apple's team, not the app's, so they are recognised by the
+    /// markers Apple's own designated requirements use, and `isSigned` checks the team in the
+    /// signature itself.
     static func requirement(forTeam team: String, identifier: String) -> String? {
         let isTeam = !team.isEmpty && team.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
         let isIdentifier =
@@ -55,28 +62,56 @@ enum FillPeer {
             }
         guard isTeam, isIdentifier else { return nil }
         return "anchor apple generic and identifier \"\(identifier)\""
-            + " and certificate leaf[subject.OU] = \"\(team)\""
+            + " and (certificate leaf[subject.OU] = \"\(team)\""
+            + " or certificate leaf[\(appStoreMarker)] exists"
+            + " or certificate leaf[\(testFlightMarker)] exists)"
+    }
+
+    /// Marks Apple's Mac App Store signing certificate ("Apple Mac OS Application Signing").
+    static let appStoreMarker = "field.1.2.840.113635.100.6.1.9"
+    /// Marks Apple's TestFlight signing certificate ("TestFlight Beta Distribution").
+    static let testFlightMarker = "field.1.2.840.113635.100.6.1.25.1"
+
+    /// The running process identified by `auditToken`.
+    private static func guest(_ auditToken: Data) -> SecCode? {
+        var code: SecCode?
+        let attributes = [kSecGuestAttributeAudit: auditToken] as CFDictionary
+        guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess else {
+            return nil
+        }
+        return code
+    }
+
+    /// The team the process identified by `auditToken` is signed for, from its signature: for an
+    /// app Apple re-signed for the store, the app's team, not Apple's.
+    static func team(of auditToken: Data) -> String? {
+        guard let code = guest(auditToken) else { return nil }
+        var onDisk: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &onDisk) == errSecSuccess, let onDisk else {
+            return nil
+        }
+        var information: CFDictionary?
+        let wanted = SecCSFlags(rawValue: kSecCSSigningInformation)
+        guard SecCodeCopySigningInformation(onDisk, wanted, &information) == errSecSuccess,
+            let information = information as? [String: Any]
+        else { return nil }
+        return information[kSecCodeInfoTeamIdentifier as String] as? String
     }
 
     /// Evaluates a code signing requirement against the running process identified by `auditToken`.
     static func meets(_ text: String, auditToken: Data) -> Bool {
         var requirement: SecRequirement?
         guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess,
-            let requirement
-        else { return false }
-        var code: SecCode?
-        let attributes = [kSecGuestAttributeAudit: auditToken] as CFDictionary
-        guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess,
-            let code
+            let requirement, let code = guest(auditToken)
         else { return false }
         return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
 
-    /// Returns whether the process identified by `auditToken` is validly signed by `team` with
-    /// signing identifier `identifier`.
+    /// Returns whether the process identified by `auditToken` is validly signed for `team` with
+    /// signing identifier `identifier` (see `requirement(forTeam:identifier:)`).
     static func isSigned(auditToken: Data, byTeam team: String, as identifier: String) -> Bool {
         guard let text = requirement(forTeam: team, identifier: identifier) else { return false }
-        return meets(text, auditToken: auditToken)
+        return meets(text, auditToken: auditToken) && self.team(of: auditToken) == team
     }
 
     /// Returns whether the process identified by `auditToken` is this binary's signed counterpart.

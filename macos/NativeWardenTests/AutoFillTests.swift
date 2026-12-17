@@ -520,10 +520,22 @@ final class AutoFillTests: XCTestCase {
     }
 
     func testWhatMakesAProcessTheOtherHalfIsItsTeamAndItsName() {
+        // Signed with the team's own certificate, or re-signed by Apple for the Mac App Store or
+        // TestFlight, whose certificates name Apple's team; the team in the signature itself is
+        // checked as well (`FillPeer.team(of:)`).
         XCTAssertEqual(
             FillPeer.requirement(forTeam: "ABCDE12345", identifier: "app.nativewarden.autofill"),
             "anchor apple generic and identifier \"app.nativewarden.autofill\""
-                + " and certificate leaf[subject.OU] = \"ABCDE12345\"")
+                + " and (certificate leaf[subject.OU] = \"ABCDE12345\""
+                + " or certificate leaf[field.1.2.840.113635.100.6.1.9] exists"
+                + " or certificate leaf[field.1.2.840.113635.100.6.1.25.1] exists)")
+        // The requirement is one the system accepts.
+        var parsed: SecRequirement?
+        XCTAssertEqual(
+            SecRequirementCreateWithString(
+                FillPeer.requirement(forTeam: "ABCDE12345", identifier: "app.nativewarden")!
+                    as CFString, [], &parsed),
+            errSecSuccess)
         // Each side verifies its counterpart's exact bundle identifier (`.autofill` suffix),
         // rejecting unrelated apps even from the same development team.
         XCTAssertEqual(FillPeer.counterpart(of: "app.nativewarden"), "app.nativewarden.autofill")
