@@ -151,6 +151,8 @@ pub(crate) fn run(detach: bool) -> Result<ExitCode, Problem> {
     nw_agent::keep_memory_out_of_core_files();
 
     let core = Arc::new(Core::open(nw_agent::default_paths()?)?);
+    // The Mac App Store's nw runs sandboxed and can only open files picked in the app.
+    core.set_sandboxed(nw_agent::is_sandboxed());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
