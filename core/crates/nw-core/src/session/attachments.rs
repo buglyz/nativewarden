@@ -30,12 +30,17 @@ pub const MAX_ATTACHMENT_BYTES: u64 = 500 * 1024 * 1024;
 struct FileToAttach {
     path: PathBuf,
     name: String,
+    /// Whether this copy runs in the macOS App Sandbox (see [`Core::set_sandboxed`]).
+    sandboxed: bool,
 }
+
+/// What a sandboxed copy that may not read the file asks the user to do instead.
+const INSTEAD: &str = "add the attachment in the app instead";
 
 impl FileToAttach {
     /// Validates that `path` is an existing, readable regular file with a valid filename within
     /// [`MAX_ATTACHMENT_BYTES`] before contacting the server.
-    fn find(path: &Path) -> Result<Self> {
+    fn find(path: &Path, sandboxed: bool) -> Result<Self> {
         let cannot = |what: String| Error::InvalidInput(format!("{}: {what}", path.display()));
         // Require an absolute path because callers (like the CLI) may have a different cwd than
         // the background agent.
@@ -44,7 +49,8 @@ impl FileToAttach {
         }
         let about = std::fs::metadata(path).map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => cannot("file does not exist".into()),
-            _ => cannot(format!("cannot read file: {error}")),
+            _ => super::file_refused(path, &error, sandboxed, false, INSTEAD)
+                .unwrap_or_else(|| cannot(format!("cannot read file: {error}"))),
         })?;
         if !about.is_file() {
             return Err(cannot("only a regular file can be attached".into()));
@@ -60,13 +66,16 @@ impl FileToAttach {
         Ok(Self {
             path: path.to_owned(),
             name: name.to_owned(),
+            sandboxed,
         })
     }
 
     /// Reads the file bytes, re-checking [`MAX_ATTACHMENT_BYTES`] in case the file grew.
     fn read(&self) -> Result<Vec<u8>> {
-        let contents =
-            std::fs::read(&self.path).map_err(|error| Error::Storage(error.to_string()))?;
+        let contents = std::fs::read(&self.path).map_err(|error| {
+            super::file_refused(&self.path, &error, self.sandboxed, false, INSTEAD)
+                .unwrap_or_else(|| Error::Storage(error.to_string()))
+        })?;
         if contents.len() as u64 > MAX_ATTACHMENT_BYTES {
             return Err(Error::Storage(too_large()));
         }
@@ -96,7 +105,7 @@ impl Core {
                 "cannot modify a trashed item; restore it first".into(),
             ));
         }
-        let file = FileToAttach::find(path)?;
+        let file = FileToAttach::find(path, self.sandboxed())?;
 
         let (mut request, sealer) = self.with_cipher(&item_id, |cipher, unlocked| {
             let crypto = cipher.crypto(&unlocked.keys)?;

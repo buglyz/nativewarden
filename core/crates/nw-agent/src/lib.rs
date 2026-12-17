@@ -48,6 +48,20 @@ pub use server::{
 };
 pub use stop::{StopError, Stopped, runs_this_program, stop_serving};
 
+/// Whether this process runs in the macOS App Sandbox, as a Mac App Store build does, the app and
+/// the `nw` inside it alike; always false elsewhere. A core opened for such a process is told so
+/// with [`nw_core::Core::set_sandboxed`], so a file the sandbox keeps from it is explained.
+pub fn is_sandboxed() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        sandbox::is_sandboxed()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 /// Resolves the default [`nw_core::Paths`], accounting for MSIX package identity on Windows
 /// (such as Microsoft Store builds) and for the App Sandbox on macOS (Mac App Store builds,
 /// which keep everything in their app group container), so a store app and its bundled CLI

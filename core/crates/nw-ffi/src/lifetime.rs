@@ -80,6 +80,8 @@ pub unsafe extern "C" fn nw_app_new(
         // Keep decrypted vault keys out of core dumps if the process crashes.
         nw_agent::keep_memory_out_of_core_files();
         let core = Arc::new(Core::open(paths).map_err(|error| error.to_string())?);
+        // A Mac App Store build runs sandboxed and can only open files picked in the app.
+        core.set_sandboxed(nw_agent::is_sandboxed());
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("nativewarden")

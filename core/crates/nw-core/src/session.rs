@@ -100,6 +100,8 @@ pub struct Core {
     /// Whether this build of the app may type into other apps (see
     /// [`Core::set_types_into_apps`]).
     types_into_apps: AtomicBool,
+    /// Whether this copy runs in the macOS App Sandbox (see [`Core::set_sandboxed`]).
+    sandboxed: AtomicBool,
     /// Verified raw settings contents (excluding the signature) from the last load or save,
     /// preserved when re-writing `settings.json` (see [`store::save_settings`]).
     settings_kept: Mutex<store::SettingsContents>,
@@ -293,6 +295,7 @@ impl Core {
             paths,
             settings: Mutex::new(settings),
             types_into_apps: AtomicBool::new(true),
+            sandboxed: AtomicBool::new(false),
             settings_kept: Mutex::default(),
             device_id,
             state: Mutex::new(State {
@@ -363,6 +366,19 @@ impl Core {
     /// [`Core::set_types_into_apps`]).
     pub fn types_into_apps(&self) -> bool {
         self.types_into_apps.load(Ordering::Relaxed)
+    }
+
+    /// Declares whether this copy runs in the macOS App Sandbox, as the Mac App Store version
+    /// does, the app and the `nw` inside it alike. A sandboxed copy can only open files the user
+    /// picked in the app, so a file it may not read or write is reported as that, not with the
+    /// system's bare "Operation not permitted" (see [`file_refused`]).
+    pub fn set_sandboxed(&self, sandboxed: bool) {
+        self.sandboxed.store(sandboxed, Ordering::Relaxed);
+    }
+
+    /// Whether this copy runs in the macOS App Sandbox (see [`Core::set_sandboxed`]).
+    pub fn sandboxed(&self) -> bool {
+        self.sandboxed.load(Ordering::Relaxed)
     }
 
     /// Updates settings in memory and persists them to `settings.json` with an authenticated
@@ -640,9 +656,70 @@ async fn derive(password: &str, email: String, kdf: KdfParams) -> Result<MasterK
         .map_err(|error| Error::Crypto(format!("key derivation failed: {error}")))?
 }
 
+/// What a file the macOS App Sandbox kept this copy from using is reported as: the Mac App Store
+/// version can only use files picked in the app itself, which is what `instead` (such as "create
+/// the Send in the app instead") tells the user to do. `None` when `error` is not such a refusal
+/// or this copy is not sandboxed, for the caller's usual error.
+pub(crate) fn file_refused(
+    path: &std::path::Path,
+    error: &std::io::Error,
+    sandboxed: bool,
+    saving: bool,
+    instead: &str,
+) -> Option<Error> {
+    if !sandboxed || error.kind() != std::io::ErrorKind::PermissionDenied {
+        return None;
+    }
+    let (can, cannot) = if saving {
+        ("save files to places you pick", "write")
+    } else {
+        ("use files you pick", "read")
+    };
+    Some(Error::InvalidInput(format!(
+        "the Mac App Store version of NativeWarden can only {can} in its app, so it cannot {cannot} {}; {instead}",
+        path.display()
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     //! Checks against Bitwarden's own test vectors. See `tests/vectors/bitwarden/README.md`.
+
+    #[test]
+    fn a_file_the_sandbox_refuses_is_reported_as_that_only_in_a_sandboxed_copy() {
+        let path = std::path::Path::new("/Users/someone/Downloads/hi.txt");
+        let refused = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let Some(Error::InvalidInput(said)) = super::file_refused(
+            path,
+            &refused,
+            true,
+            false,
+            "create the Send in the app instead",
+        ) else {
+            panic!("a refused read in a sandboxed copy is explained");
+        };
+        assert_eq!(
+            said,
+            "the Mac App Store version of NativeWarden can only use files you pick in its app, \
+             so it cannot read /Users/someone/Downloads/hi.txt; create the Send in the app instead"
+        );
+        let Some(Error::InvalidInput(said)) = super::file_refused(
+            path,
+            &refused,
+            true,
+            true,
+            "save the attachment from the app instead",
+        ) else {
+            panic!("a refused write in a sandboxed copy is explained");
+        };
+        assert!(
+            said.contains("can only save files to places you pick in its app, so it cannot write")
+        );
+        // Outside the sandbox, or for another error, the caller keeps its usual message.
+        assert!(super::file_refused(path, &refused, false, false, "").is_none());
+        let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert!(super::file_refused(path, &missing, true, false, "").is_none());
+    }
 
     use serde_json::{Value, json};
 

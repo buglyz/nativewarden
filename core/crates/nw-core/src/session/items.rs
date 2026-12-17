@@ -188,15 +188,31 @@ impl Core {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
+        // A sandboxed copy can only save where the user picked in the app.
+        let refused = |error: &io::Error| {
+            super::file_refused(
+                &path,
+                error,
+                self.sandboxed(),
+                true,
+                "save the attachment from the app instead",
+            )
+        };
         let mut file = options.open(&path).map_err(|error| match error.kind() {
             io::ErrorKind::AlreadyExists => {
                 Error::InvalidInput(format!("{} already exists", path.display()))
             }
-            _ => Error::Storage(format!("cannot write {}: {error}", path.display())),
+            _ => refused(&error).unwrap_or_else(|| {
+                Error::Storage(format!("cannot write {}: {error}", path.display()))
+            }),
         })?;
         file.write_all(&contents)
             .and_then(|()| file.sync_all())
-            .map_err(|error| Error::Storage(format!("cannot write {}: {error}", path.display())))?;
+            .map_err(|error| {
+                refused(&error).unwrap_or_else(|| {
+                    Error::Storage(format!("cannot write {}: {error}", path.display()))
+                })
+            })?;
         Ok(SavedAttachment {
             file_name,
             path: path.display().to_string(),

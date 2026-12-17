@@ -89,7 +89,7 @@ impl Core {
         let _network = self.network.lock().await;
         let api = self.api(self.account()?.server)?;
         let file = match &new.content {
-            SendContent::File { path } => Some(FileToSend::find(path)?),
+            SendContent::File { path } => Some(FileToSend::find(path, self.sandboxed())?),
             SendContent::Text { .. } => None,
         };
 
@@ -285,12 +285,17 @@ fn id_in(send: &Value) -> Result<String> {
 struct FileToSend {
     path: PathBuf,
     name: String,
+    /// Whether this copy runs in the macOS App Sandbox (see [`Core::set_sandboxed`]).
+    sandboxed: bool,
 }
+
+/// What a sandboxed copy that may not read the file asks the user to do instead.
+const INSTEAD: &str = "create the Send in the app instead";
 
 impl FileToSend {
     /// Validates that `path` is an existing, readable regular file with a valid filename within
     /// [`MAX_SEND_FILE_BYTES`] before contacting the server.
-    fn find(path: &Path) -> Result<Self> {
+    fn find(path: &Path, sandboxed: bool) -> Result<Self> {
         let cannot = |what: String| Error::InvalidInput(format!("{}: {what}", path.display()));
         // Require an absolute path because callers (like the CLI) may have a different cwd than
         // the background agent.
@@ -299,7 +304,8 @@ impl FileToSend {
         }
         let about = std::fs::metadata(path).map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => cannot("file does not exist".into()),
-            _ => cannot(format!("cannot read file: {error}")),
+            _ => super::file_refused(path, &error, sandboxed, false, INSTEAD)
+                .unwrap_or_else(|| cannot(format!("cannot read file: {error}"))),
         })?;
         if !about.is_file() {
             return Err(cannot("only a regular file can be sent".into()));
@@ -318,13 +324,16 @@ impl FileToSend {
         Ok(Self {
             path: path.to_owned(),
             name: name.to_owned(),
+            sandboxed,
         })
     }
 
     /// Reads the file bytes, re-checking [`MAX_SEND_FILE_BYTES`] in case the file grew.
     fn read(&self) -> Result<Vec<u8>> {
-        let contents =
-            std::fs::read(&self.path).map_err(|error| Error::Storage(error.to_string()))?;
+        let contents = std::fs::read(&self.path).map_err(|error| {
+            super::file_refused(&self.path, &error, self.sandboxed, false, INSTEAD)
+                .unwrap_or_else(|| Error::Storage(error.to_string()))
+        })?;
         if contents.len() as u64 > MAX_SEND_FILE_BYTES {
             return Err(Error::Storage(format!(
                 "file exceeds the {} MB Send limit",

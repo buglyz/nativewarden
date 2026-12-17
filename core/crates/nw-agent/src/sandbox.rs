@@ -35,6 +35,11 @@ pub(crate) fn sandbox_dir() -> Option<PathBuf> {
     }
 }
 
+/// Whether this process runs in the App Sandbox.
+pub(crate) fn is_sandboxed() -> bool {
+    Entitlements::of_this_process().is_some_and(|mine| mine.is_on("com.apple.security.app-sandbox"))
+}
+
 type CFTypeRef = *const c_void;
 type CFStringRef = *const c_void;
 
@@ -164,5 +169,6 @@ mod tests {
             None
         );
         assert_eq!(sandbox_dir(), None);
+        assert!(!is_sandboxed());
     }
 }
