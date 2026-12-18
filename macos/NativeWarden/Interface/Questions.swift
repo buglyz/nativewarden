@@ -1,6 +1,7 @@
 import AppKit
 
-// Alert builders for confirmation dialogs, master password prompts, and folder naming.
+// Alert builders for confirmation dialogs, master password prompts, folder naming, and asking to
+// be allowed to record the screen.
 
 extension NSAlert {
     /// Builds an alert asking whether to allow an SSH key signing request.
@@ -135,6 +136,21 @@ extension NSAlert {
         alert.window.initialFirstResponder = field
         alert.addButton(
             withTitle: current == nil ? String(localized: "Create") : String(localized: "Rename"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        return alert
+    }
+
+    /// Builds an alert saying that macOS has not allowed NativeWarden to record the screen,
+    /// which scanning a QR code takes, and offering to open System Settings where it can be
+    /// allowed.
+    static func screenRecordingPrompt() -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "NativeWarden is not allowed to record the screen")
+        alert.informativeText = String(
+            localized:
+                "To scan a QR code, NativeWarden takes a picture of the area of the screen that you select and looks for the code in it. The picture stays on this Mac and is discarded as soon as it has been read.\n\nTurn NativeWarden on \(ScreenRecordingPlace.words()), then scan again. If macOS asks to quit and reopen NativeWarden, save this item first."
+        )
+        alert.addButton(withTitle: String(localized: "Open System Settings…"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         return alert
     }

@@ -598,6 +598,8 @@ struct DraftField: Equatable {
     let isFixedWidth: Bool
     /// Value generator supported for this field, if any.
     let makes: Makes?
+    /// Whether the value can be read from a QR code on the screen, as an authenticator key can.
+    let scans: Bool
     /// Whether to show a URI match detection picker on this row.
     let choosesMatching: Bool
 

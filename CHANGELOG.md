@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **macOS:** When a website shows the authenticator key for two-step login only as a QR code, a scan button beside a login's Authenticator Key field lets you drag over the code on your screen, and reads the key from it. NativeWarden's own windows get out of the way while you select, so the code can be underneath them. This needs your permission for NativeWarden to record the screen, which the first scan asks for.
+
 ### Fixed
 
 - **Browser extension:** The optional button inside login fields no longer keeps the page busy on every frame while it is shown, so leaving an empty login field focused no longer costs CPU time or battery.

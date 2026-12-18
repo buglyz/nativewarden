@@ -834,6 +834,25 @@ final class Core {
         refresh()
     }
 
+    /// Has the core look for a QR code in `picture`, which shows the area of the screen the user
+    /// selected, and read the authenticator key it holds into the draft. `nil` stands for an
+    /// area that could not be captured. The answer arrives as a new draft revision, or as a
+    /// problem if no code in the area holds a key.
+    func scanDraftKey(in picture: ScreenPicture?) {
+        if let picture {
+            // The core copies the pixels before the call returns.
+            picture.pixels.withUnsafeBytes { pixels in
+                var lent = NwPicture(
+                    pixels: pixels.bindMemory(to: UInt8.self).baseAddress, width: picture.width,
+                    height: picture.height, stride: picture.stride)
+                nw_app_draft_scan_totp(handle.app, &lent)
+            }
+        } else {
+            nw_app_draft_scan_totp(handle.app, nil)
+        }
+        refresh()
+    }
+
     /// Updates the URI match detection mode for a website field in the draft.
     func setDraftMatching(_ matching: UriMatch, ofField field: Int) {
         nw_app_draft_set_matching(handle.app, field, matching.wireValue)
@@ -1260,6 +1279,7 @@ extension Draft {
                     default: nil
                     }
                 }(),
+                scans: nw_draft_field_scans(raw, index),
                 choosesMatching: nw_draft_field_chooses_matching(raw, index))
         }
         folders = (0..<nw_draft_folder_count(raw)).compactMap { index in

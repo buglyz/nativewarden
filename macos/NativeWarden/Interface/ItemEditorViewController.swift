@@ -56,11 +56,39 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         }
     }
 
+    /// Has the user select the area of the screen that shows a QR code and takes a picture of
+    /// it, for the core to find the code in. Overridden in tests.
+    var scanScreen: (@escaping @MainActor (ScreenCapture.Outcome) -> Void) -> Void = { answer in
+        ScreenCapture.scan(answer)
+    }
+
+    /// Stops a selection of an area that is still under way. Overridden in tests.
+    var stopScanning: () -> Void = { ScreenCapture.cancel() }
+
+    /// Explains in a sheet that macOS has not allowed NativeWarden to record the screen, and
+    /// answers whether the user wants to go and allow it. Does nothing if `window` is hidden.
+    /// Overridden in tests.
+    var askToAllowRecording: (NSWindow, @escaping (Bool) -> Void) -> Void = { window, answer in
+        guard window.isVisible else { return }
+        let alert = NSAlert.screenRecordingPrompt()
+        alert.beginSheetModal(for: window) { response in
+            answer(response == .alertFirstButtonReturn)
+        }
+    }
+
+    /// Opens the list of apps allowed to record the screen in System Settings. Overridden in
+    /// tests.
+    var showRecordingSettings: () -> Void = { ScreenCapture.askToBeAllowed() }
+
+    /// Whether the user is selecting an area of the screen to scan, or it is being captured.
+    private var isScanning = false
+
     /// Follow-up UI action to perform after the form rebuilds from a user-triggered draft change.
     private enum Afterwards {
         case focusLastWebsite
         case focusLastCustomField
         case showPassword
+        case showScannedKey
     }
     private var afterwards: Afterwards?
     /// Active password generator options popover attached to the password row, if open.
@@ -209,6 +237,10 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         if shownProblem != snapshot.problem {
             shownProblem = snapshot.problem
             problemView.show(snapshot.problem)
+            // A scan that found no key has rebuilt nothing, so there is no key to show.
+            if snapshot.problem != nil, afterwards == .showScannedKey {
+                afterwards = nil
+            }
         }
     }
 
@@ -285,6 +317,16 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         case .showPassword:
             // Reveal newly generated passwords automatically so the user can inspect them.
             shownSecrets.insert(.password)
+        case .showScannedKey:
+            // Reveal a scanned key too: it names the website and account it is for, which is
+            // how the user can tell that the right code was read.
+            shownSecrets.insert(.totp)
+            NSAccessibility.post(
+                element: view, notification: .announcementRequested,
+                userInfo: [
+                    .announcement: String(localized: "Authenticator key scanned."),
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
         case nil:
             if let focused, roles.indices.contains(focused.index),
                 roles[focused.index] == focused.role
@@ -570,6 +612,14 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
             options.named("editor.generatorOptions")
             inputs.append(options)
             trailing.append(options)
+        }
+        if field.scans {
+            let scan = NSButton.symbol(
+                .scan, described: String(localized: "Scan QR Code on Screen"), target: self,
+                action: #selector(scanKey))
+            scan.named("editor.scan")
+            inputs.append(scan)
+            trailing.append(scan)
         }
         if field.choosesMatching {
             trailing.append(matchingControl(for: field, at: index, named: name + ".matching"))
@@ -968,11 +1018,45 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         core.generateDraftPassword()
     }
 
-    /// Closes the generator options popover when the editor is dismissed.
+    /// Scans an area of the screen for the QR code of an authenticator key. The shell has the
+    /// user select the area and takes the picture, and the core reads it: the key arrives as a
+    /// new draft, or the reason there is none as a problem.
+    @objc private func scanKey() {
+        guard !isScanning else { return }
+        isScanning = true
+        let revision = core.snapshot.draftRevision
+        scanScreen { [weak self] outcome in
+            guard let self else { return }
+            self.isScanning = false
+            switch outcome {
+            case .picture(let picture):
+                // The picture was taken for the draft as it was; a draft that has been rebuilt
+                // since is not the one it is for, as the core would also say.
+                guard self.core.snapshot.draftRevision == revision else { return }
+                self.afterwards = .showScannedKey
+                self.core.scanDraftKey(in: picture)
+            case .cancelled:
+                break
+            case .notAllowed:
+                guard let window = self.view.window else { return }
+                self.askToAllowRecording(window) { [weak self] wantsTo in
+                    if wantsTo {
+                        self?.showRecordingSettings()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Closes the generator options popover when the editor is dismissed, and ends a selection
+    /// of an area to scan, which would otherwise wait over the screen for a draft that is gone.
     override func viewWillDisappear() {
         super.viewWillDisappear()
         generatorOptions?.close()
         generatorOptions = nil
+        if isScanning {
+            stopScanning()
+        }
     }
 
     /// Shows the password generator options in a popover anchored to `sender`. Changing options

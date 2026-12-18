@@ -62,6 +62,7 @@ enum Symbol: String, CaseIterable {
     // small sizes.
     case generate = "arrow.clockwise"
     case generatorOptions = "slider.horizontal.3"
+    case scan = "qrcode.viewfinder"
     case settings = "gearshape"
     // Settings tabs without a shared symbol above.
     case autoFill = "rectangle.and.pencil.and.ellipsis"

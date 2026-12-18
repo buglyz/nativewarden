@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 13, 2026
+Last updated: December 18, 2026
 
 This privacy policy applies to NativeWarden: the browser extension for Chrome, Edge, Firefox, and other Chromium-based browsers, as well as the NativeWarden desktop app it connects to. Both are free, open-source software maintained by the NativeWarden contributors at <https://github.com/hronro/nativewarden>.
 
@@ -27,6 +27,8 @@ The NativeWarden desktop app manages your Bitwarden vault. Apart from checking f
 When website icons are enabled (on by default; can be turned off in Settings), the app requests favicons for your saved login domains from your server's icon service. This reveals those hostnames to the icon service.
 
 When checking for updates is enabled (on by default; can be turned off in Settings), copies of the app downloaded from GitHub fetch a small list of the latest version from GitHub once a day, and whenever you check by hand. As with any download, GitHub sees your IP address and the app's version; nothing about you or your vault is sent. A new version is downloaded only when you choose to install it. Copies from the Mac App Store or Microsoft Store do not check; their store updates them.
+
+When you scan a QR code to add an authenticator key, you select the area of the screen that shows the code, and the app takes a picture of that area and nothing else to look for the code in. This happens only when you click the scan button and select an area. The picture is read on your computer, kept in memory only until it has been read, and never saved or sent anywhere. On macOS this requires your permission for NativeWarden to record the screen, which macOS asks for the first time.
 
 No other information about you is sent anywhere.
 
