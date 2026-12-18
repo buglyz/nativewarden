@@ -41,10 +41,32 @@ $script:Tree = [Windows.Automation.TreeScope]
 
 # Moves the mouse cursor to the bottom-right corner away from the app window so hover
 # tooltips and list hover states don't interfere with UI Automation or screenshots.
-function Move-PointerAway {
+# -Seen moves it with mouse input, so WinUI also sees the pointer leave (see Move-Mouse).
+function Move-PointerAway([switch]$Seen) {
     $width = [NwWindow]::GetSystemMetrics(0)
     $height = [NwWindow]::GetSystemMetrics(1)
-    [NwWindow]::SetCursorPos($width - 24, $height - 140) | Out-Null
+    if ($Seen) { Move-Mouse ($width - 24) ($height - 140) } else { [NwWindow]::SetCursorPos($width - 24, $height - 140) | Out-Null }
+}
+
+# Moves the pointer to screen point ($X, $Y) with synthesized mouse input. Unlike SetCursorPos,
+# WinUI sees this as the pointer entering and leaving elements, which opens hover tooltips.
+function Move-Mouse([int]$X, [int]$Y) {
+    $width = [NwWindow]::GetSystemMetrics(0)
+    $height = [NwWindow]::GetSystemMetrics(1)
+    $moved = 0x0001
+    $absolute = 0x8000
+    $across = [uint32][math]::Round($X * 65535 / ($width - 1))
+    $down = [uint32][math]::Round($Y * 65535 / ($height - 1))
+    [NwWindow]::mouse_event($moved -bor $absolute, $across, $down, 0, [UIntPtr]::Zero)
+}
+
+# Returns the text of every tooltip the app has open.
+function Get-ToolTips {
+    $tip = New-Object Windows.Automation.PropertyCondition ($script:Element::ControlTypeProperty), ([Windows.Automation.ControlType]::ToolTip)
+    $ours = New-Object Windows.Automation.PropertyCondition ($script:Element::ProcessIdProperty), $script:App.Id
+    @(foreach ($window in $script:Element::RootElement.FindAll($script:Tree::Children, $ours)) {
+        foreach ($found in $window.FindAll($script:Tree::Subtree, $tip)) { $found.Current.Name }
+    })
 }
 
 # Launches NativeWarden for $Platform/$Configuration on a temporary profile cleaned up by Stop-App.

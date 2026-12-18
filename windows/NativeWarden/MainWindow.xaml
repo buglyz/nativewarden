@@ -8,8 +8,11 @@
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <!-- Unhandled key presses bubble here; see OnKeyDown. -->
-    <Grid x:Name="Root" KeyDown="OnKeyDown">
+    <!-- Unhandled key presses bubble here; see OnKeyDown. WinUI shows the first of the window-wide
+         shortcuts below (Ctrl+F) as a tooltip on the search box it leads to, rather than wherever
+         the pointer rests in the window. Hiding it instead would also hide the shortcuts of every
+         button in the window, such as F5 on Sync. -->
+    <Grid x:Name="Root" KeyDown="OnKeyDown" KeyboardAcceleratorPlacementTarget="{x:Bind Search}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />

@@ -1,6 +1,6 @@
 # Offline UI tests (no server required): verifies clean startup, icons, version metadata,
-# bundled dependencies, login form validation, single-instance tray behavior, and silent
-# sign-in startup (`--at-sign-in`).
+# bundled dependencies, no stray shortcut tooltips, login form validation, single-instance
+# tray behavior, and silent sign-in startup (`--at-sign-in`).
 param(
     [Parameter(Mandatory = $true)][ValidateSet('ARM64', 'x64')][string]$Platform,
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release'
@@ -38,6 +38,26 @@ Invoke-Test $Platform $Configuration {
         Assert-True ([NwWindow]::SendMessage([IntPtr]$script:App.MainWindowHandle, $getIcon, [IntPtr]$which, [IntPtr]::Zero) -ne [IntPtr]::Zero) "window has icon for ICON size $which"
     }
     Save-Picture 'login'
+
+    Step 'resting the pointer on the window opens no shortcut tooltip'
+    # Window-wide shortcuts such as Ctrl+F belong to no control, so WinUI must not show them
+    # as a tooltip wherever the pointer rests. Each spot is entered from outside the window.
+    $rect = New-Object NwWindow+RECT
+    [NwWindow]::GetWindowRect($script:App.MainWindowHandle, [ref]$rect) | Out-Null
+    foreach ($spot in @(0.5, 0.5), @(0.15, 0.5), @(0.5, 0.92)) {
+        Move-PointerAway -Seen
+        Start-Sleep -Milliseconds 500
+        $x = [int]($rect.Left + ($rect.Right - $rect.Left) * $spot[0])
+        $y = [int]($rect.Top + ($rect.Bottom - $rect.Top) * $spot[1])
+        foreach ($nudge in 0..3) {
+            Move-Mouse ($x + $nudge) $y
+            Start-Sleep -Milliseconds 50
+        }
+        Start-Sleep -Milliseconds 2000
+        $tips = Get-ToolTips
+        Assert-True ($tips.Count -eq 0) "no tooltip at ($x, $y), but saw: $($tips -join ', ')"
+    }
+    Move-PointerAway -Seen
 
     Step 'testing unencrypted HTTP server warning'
     Set-Typed 'Server' 'http://vault.example.com'

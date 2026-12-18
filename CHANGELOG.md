@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **Browser extension:** The optional button inside login fields no longer keeps the page busy on every frame while it is shown, so leaving an empty login field focused no longer costs CPU time or battery.
+- **Windows:** A `Ctrl+F` tooltip no longer pops up wherever the pointer rests in the window; it now shows only over the search box.
 
 ## [0.1.2] - 2026-12-14
 
