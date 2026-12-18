@@ -357,5 +357,6 @@ pub(crate) fn field_role(role: FieldRole) -> NwFieldRole {
         FieldRole::SendHideEmail => NwFieldRole::SendHideEmail,
         FieldRole::SendDisabled => NwFieldRole::SendDisabled,
         FieldRole::CustomLinked => NwFieldRole::CustomLinked,
+        FieldRole::Passkey => NwFieldRole::Passkey,
     }
 }

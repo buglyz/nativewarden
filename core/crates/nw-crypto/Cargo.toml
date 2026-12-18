@@ -20,6 +20,8 @@ ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"
 getrandom = { version = "0.4", features = ["sys_rng"] }
 hkdf = "0.13"
 hmac = { version = "0.13", features = ["zeroize"] }
+# ECDSA on P-256 for passkeys: signing, and reading and writing the key as PKCS#8.
+p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdsa", "pkcs8"] }
 pbkdf2 = "0.13"
 # `pkcs1v15` is used only for SSH agent signing with RSA keys, never for encryption.
 rsa = { version = "0.10", features = ["pkcs1v15"] }
@@ -38,6 +40,7 @@ chacha20poly1305 = { version = "0.11", default-features = false, features = ["al
 cmac = "0.8"
 data-encoding = "2"
 getrandom = { version = "0.4", features = ["sys_rng"] }
+p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdsa", "pkcs8"] }
 rsa = "0.10"
 serde_json = { workspace = true }
 sha1 = "0.11"

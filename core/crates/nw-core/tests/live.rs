@@ -1736,3 +1736,420 @@ async fn a_login_typed_in_a_browser_is_kept_and_then_brought_up_to_date() {
         ["second password", "first password"]
     );
 }
+
+#[tokio::test]
+#[ignore = "needs NW_TEST_SERVER"]
+async fn a_passkey_is_made_kept_and_signs_in_as_a_website_can_check() {
+    use nw_core::{NewPasskey, PagePasskeyCreate, PagePasskeyGet, PasskeyAsked};
+    use nw_testkit::passkey::{
+        ForeignPasskey, base64url, from_base64url, passkey_signed, passkey_signed_hash,
+        read_attestation,
+    };
+    use sha2::{Digest, Sha256};
+
+    let account = TestAccount::register(&server(), TestKdf::Pbkdf2).await;
+    // A login another client made, with a key of its own and no passkey yet.
+    let plain = account
+        .create_login(&LoginSpec {
+            name: "Plain",
+            username: Some("plain"),
+            password: Some("plain password"),
+            uris: &["https://plain.example"],
+            item_key: true,
+            ..LoginSpec::default()
+        })
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let core = open(&dir);
+    core.login(request(&account)).await.unwrap();
+
+    // A website asks for a passkey, and it goes into a login of its own.
+    let hash = [0x5a_u8; 32];
+    let new = NewPasskey {
+        rp_id: "example.com".into(),
+        rp_name: Some("Example".into()),
+        user_handle: base64url(b"user-1"),
+        user_name: "me@example.com".into(),
+        user_display_name: Some("Me".into()),
+        client_data_hash: base64url(&hash),
+        algorithms: vec![-257, -7],
+        excluded: Vec::new(),
+        home: None,
+    };
+    let created = core.passkey_create(&new, None).await.unwrap();
+    assert_eq!(created.algorithm, -7);
+    // What the website keeps of it: no attestation, the website's own ID, the user present
+    // and verified, the passkey backed up, and a P-256 key for ES256.
+    let registered = read_attestation(&from_base64url(&created.attestation_object));
+    assert_eq!(registered.format, "none");
+    assert_eq!(
+        registered.rp_id_hash[..],
+        Sha256::digest(b"example.com")[..]
+    );
+    assert_eq!(registered.flags, 0x01 | 0x04 | 0x08 | 0x10 | 0x40);
+    assert_eq!(registered.counter, 0);
+    assert_eq!(registered.algorithm, -7);
+    assert_eq!(registered.credential_id.len(), 16);
+    assert_eq!(
+        registered.credential_id,
+        from_base64url(&created.credential_id)
+    );
+    assert_eq!(
+        registered.authenticator_data,
+        from_base64url(&created.authenticator_data)
+    );
+    assert_eq!(
+        uuid::Uuid::from_bytes(registered.aaguid).to_string(),
+        "900082d3-90b2-4022-b882-6eff1b7603e5"
+    );
+    // The public key document a browser gives a page ends with the same point.
+    assert!(from_base64url(&created.public_key).ends_with(&registered.public_key));
+
+    // The login made for it is named after the website and is for its address.
+    let item = core.peek_item(&created.id).unwrap();
+    assert_eq!(item.name, "Example");
+    let login = item.login.as_ref().unwrap();
+    assert_eq!(login.username.as_deref(), Some("me@example.com"));
+    assert_eq!(login.uris, ["https://example.com"]);
+    assert!(login.password.is_none());
+    let passkey = &login.passkeys[0];
+    assert_eq!(passkey.credential_id, created.credential_id);
+    assert_eq!(passkey.rp_id, "example.com");
+    assert_eq!(passkey.rp_name.as_deref(), Some("Example"));
+    assert_eq!(passkey.user_handle, Some(base64url(b"user-1")));
+    assert_eq!(passkey.user_name.as_deref(), Some("me@example.com"));
+    assert_eq!(passkey.user_display_name.as_deref(), Some("Me"));
+    assert!(passkey.discoverable && passkey.counter == 0);
+    assert!(passkey.created.is_some());
+    // On the server it is what Bitwarden's clients store: every member encrypted text but the
+    // date, under the item's own key.
+    let stored = account.item(&created.id).await;
+    assert!(
+        stored["key"]
+            .as_str()
+            .is_some_and(|key| key.starts_with("2."))
+    );
+    let kept = stored["login"]["fido2Credentials"][0].as_object().unwrap();
+    for (name, value) in kept {
+        if name == "creationDate" {
+            assert!(value.as_str().is_some_and(|date| date.ends_with('Z')));
+        } else {
+            assert!(
+                value.as_str().is_some_and(|text| text.starts_with("2.")),
+                "{name} is not encrypted: {value}"
+            );
+        }
+    }
+    for name in [
+        "credentialId",
+        "keyType",
+        "keyAlgorithm",
+        "keyCurve",
+        "keyValue",
+        "rpId",
+        "rpName",
+        "userHandle",
+        "userName",
+        "userDisplayName",
+        "counter",
+        "discoverable",
+        "creationDate",
+    ] {
+        assert!(kept.contains_key(name), "{name} is missing");
+    }
+
+    // It is offered for its website and signs what the website can check with the key it kept.
+    let offered = core.passkey_candidates("example.com", &[]).unwrap();
+    assert_eq!(offered.len(), 1);
+    assert_eq!(offered[0].id, created.id);
+    assert_eq!(offered[0].user_name.as_deref(), Some("me@example.com"));
+    let asked = |rp_id: &str, credential_id: &str| PasskeyAsked {
+        rp_id: rp_id.to_owned(),
+        credential_id: credential_id.to_owned(),
+        client_data_hash: base64url(&hash),
+    };
+    let signed = core
+        .passkey_assert(&asked("example.com", &created.credential_id), None)
+        .await
+        .unwrap();
+    let data = from_base64url(&signed.authenticator_data);
+    assert_eq!(data[..32], Sha256::digest(b"example.com")[..]);
+    assert_eq!(data[32], 0x01 | 0x04 | 0x08 | 0x10);
+    assert_eq!(data[33..], [0; 4]);
+    assert!(passkey_signed_hash(
+        &registered.public_key,
+        &data,
+        &hash,
+        &from_base64url(&signed.signature)
+    ));
+    assert_eq!(signed.user_handle, Some(base64url(b"user-1")));
+
+    // The website says the account has this passkey already: no second one is made.
+    let again = NewPasskey {
+        excluded: vec![base64url(b"another"), created.credential_id.clone()],
+        ..new.clone()
+    };
+    assert!(matches!(
+        core.passkey_create(&again, None).await,
+        Err(Error::InvalidInput(said)) if said.contains("already has a passkey")
+    ));
+    assert_eq!(
+        core.passkey_candidates("example.com", &[]).unwrap().len(),
+        1
+    );
+
+    // A passkey for another website goes into the login chosen for it, which keeps everything
+    // else it had, byte for byte.
+    assert_eq!(
+        core.passkey_homes("plain.example", "").unwrap()[0].id,
+        plain
+    );
+    let before = account.item(&plain).await;
+    let elsewhere = NewPasskey {
+        rp_id: "plain.example".into(),
+        rp_name: None,
+        user_handle: base64url(b"user-2"),
+        user_name: "plain".into(),
+        user_display_name: None,
+        home: Some(plain.clone()),
+        ..new.clone()
+    };
+    let second = core.passkey_create(&elsewhere, None).await.unwrap();
+    assert_eq!(second.id, plain);
+    let after = account.item(&plain).await;
+    for path in [
+        "/name",
+        "/key",
+        "/login/username",
+        "/login/password",
+        "/login/uris/0/uri",
+    ] {
+        assert_eq!(
+            after.pointer(path),
+            before.pointer(path),
+            "{path} was altered"
+        );
+    }
+    assert!(before["login"]["fido2Credentials"].is_null());
+    assert_eq!(
+        after["login"]["fido2Credentials"].as_array().unwrap().len(),
+        1
+    );
+    // A login keeps one: it is no longer somewhere a passkey could go, and takes no other.
+    assert!(core.passkey_homes("plain.example", "").unwrap().is_empty());
+    assert!(matches!(
+        core.passkey_create(&elsewhere, None).await,
+        Err(Error::InvalidInput(said)) if said.contains("already has a passkey")
+    ));
+    let registered_elsewhere = read_attestation(&from_base64url(&second.attestation_object));
+    let signed = core
+        .passkey_assert(&asked("plain.example", &second.credential_id), None)
+        .await
+        .unwrap();
+    assert!(passkey_signed_hash(
+        &registered_elsewhere.public_key,
+        &from_base64url(&signed.authenticator_data),
+        &hash,
+        &from_base64url(&signed.signature)
+    ));
+    // Each passkey is for its own website only.
+    assert!(matches!(
+        core.passkey_assert(&asked("example.com", &second.credential_id), None)
+            .await,
+        Err(Error::NotFound(_))
+    ));
+
+    // Another device logged in to the account has the passkeys too, and its signature is as
+    // good.
+    let other_dir = tempfile::tempdir().unwrap();
+    let other = open(&other_dir);
+    other.login(request(&account)).await.unwrap();
+    let signed = other
+        .passkey_assert(&asked("example.com", &created.credential_id), None)
+        .await
+        .unwrap();
+    assert!(passkey_signed_hash(
+        &registered.public_key,
+        &from_base64url(&signed.authenticator_data),
+        &hash,
+        &from_base64url(&signed.signature)
+    ));
+
+    // For a browser, the core is the WebAuthn client as well: it writes the client data from
+    // the page's address, and the website checks the signature over it.
+    let mut settings = core.settings();
+    settings.browser = true;
+    core.set_settings(settings).unwrap();
+    const PAGE: &str = "https://app.site.example/account/security?tab=passkeys";
+    let wanted = PagePasskeyCreate {
+        rp_id: Some("site.example".into()),
+        rp_name: Some("The Site".into()),
+        user_handle: base64url(b"user-3"),
+        user_name: "browser@site.example".into(),
+        user_display_name: None,
+        challenge: base64url(b"a registration challenge"),
+        algorithms: vec![-7],
+        excluded: Vec::new(),
+    };
+    assert!(
+        core.browser_passkey_homes(PAGE, &wanted, "")
+            .unwrap()
+            .is_empty()
+    );
+    let made = core
+        .browser_passkey_create(PAGE, &wanted, None)
+        .await
+        .unwrap();
+    let client_data: serde_json::Value =
+        serde_json::from_slice(&from_base64url(&made.client_data)).unwrap();
+    assert_eq!(
+        client_data,
+        json!({
+            "type": "webauthn.create",
+            "challenge": base64url(b"a registration challenge"),
+            "origin": "https://app.site.example",
+            "crossOrigin": false,
+        })
+    );
+    let in_browser = read_attestation(&from_base64url(&made.attestation_object));
+    assert_eq!(
+        in_browser.rp_id_hash[..],
+        Sha256::digest(b"site.example")[..]
+    );
+    assert_eq!(
+        in_browser.credential_id,
+        from_base64url(&made.credential_id)
+    );
+    assert!(from_base64url(&made.public_key).ends_with(&in_browser.public_key));
+    let saved = core.get(&query("The Site")).unwrap();
+    assert_eq!(saved.login.as_ref().unwrap().uris, ["https://site.example"]);
+
+    let sign_in = PagePasskeyGet {
+        rp_id: Some("site.example".into()),
+        challenge: base64url(b"a sign-in challenge"),
+        allowed: Vec::new(),
+    };
+    let offered = core
+        .browser_passkeys("https://www.site.example/login", &sign_in)
+        .unwrap();
+    assert_eq!(offered.len(), 1);
+    assert_eq!(offered[0].name, "The Site");
+    assert_eq!(offered[0].credential_id, made.credential_id);
+    let signed = core
+        .browser_passkey_get(
+            "https://www.site.example/login",
+            &sign_in,
+            &made.credential_id,
+        )
+        .await
+        .unwrap();
+    let client_data = from_base64url(&signed.client_data);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&client_data).unwrap(),
+        json!({
+            "type": "webauthn.get",
+            "challenge": base64url(b"a sign-in challenge"),
+            "origin": "https://www.site.example",
+            "crossOrigin": false,
+        })
+    );
+    assert!(passkey_signed(
+        &in_browser.public_key,
+        &from_base64url(&signed.authenticator_data),
+        &client_data,
+        &from_base64url(&signed.signature)
+    ));
+    assert_eq!(signed.user_handle, Some(base64url(b"user-3")));
+    // Another website's page is not given it, whatever it names.
+    assert!(
+        core.browser_passkey_get(
+            "https://site.example.evil.example/",
+            &sign_in,
+            &made.credential_id
+        )
+        .await
+        .is_err()
+    );
+
+    // A passkey another client stored, which counts its signatures: each sign-in saves the
+    // next count on the server first, and signs it.
+    let foreign = ForeignPasskey::generate();
+    let counting = account
+        .create_item(json!({
+            "type": 1,
+            "name": "Counting",
+            "login": {
+                "username": "counter",
+                "fido2Credentials": [{
+                    "credentialId": "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b",
+                    "keyType": "public-key",
+                    "keyAlgorithm": "ECDSA",
+                    "keyCurve": "P-256",
+                    "keyValue": foreign.stored(),
+                    "rpId": "counting.example",
+                    "userHandle": base64url(b"user-4"),
+                    "userName": "counter",
+                    "counter": "5",
+                    "discoverable": "true",
+                }],
+            },
+        }))
+        .await;
+    core.sync().await.unwrap();
+    let counting_id = base64url(
+        uuid::Uuid::parse_str("0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b")
+            .unwrap()
+            .as_bytes(),
+    );
+    for expected in [6_u32, 7] {
+        let signed = core
+            .passkey_assert(&asked("counting.example", &counting_id), None)
+            .await
+            .unwrap();
+        let data = from_base64url(&signed.authenticator_data);
+        assert_eq!(data[33..], expected.to_be_bytes());
+        assert!(passkey_signed_hash(
+            &foreign.public_key(),
+            &data,
+            &hash,
+            &from_base64url(&signed.signature)
+        ));
+        let kept = core.peek_item(&counting).unwrap().login.unwrap();
+        assert_eq!(kept.passkeys[0].counter, expected);
+        assert_eq!(kept.username.as_deref(), Some("counter"));
+    }
+
+    // Removed, a passkey no longer signs, and the rest of its login stays.
+    core.edit(&query("Example"), vec![Change::RemovePasskey])
+        .await
+        .unwrap();
+    let item = core.peek_item(&created.id).unwrap();
+    let login = item.login.unwrap();
+    assert!(login.passkeys.is_empty());
+    assert_eq!(login.username.as_deref(), Some("me@example.com"));
+    assert!(
+        account.item(&created.id).await["login"]["fido2Credentials"]
+            .as_array()
+            .is_none_or(|passkeys| passkeys.is_empty())
+    );
+    assert!(
+        core.passkey_candidates("example.com", &[])
+            .unwrap()
+            .is_empty()
+    );
+    assert!(matches!(
+        core.passkey_assert(&asked("example.com", &created.credential_id), None)
+            .await,
+        Err(Error::NotFound(_))
+    ));
+    assert!(matches!(
+        core.edit(&query("Example"), vec![Change::RemovePasskey])
+            .await,
+        Err(Error::NoSuchField(_))
+    ));
+    // It is somewhere a passkey could go again.
+    assert_eq!(
+        core.passkey_homes("example.com", "").unwrap()[0].id,
+        created.id
+    );
+}

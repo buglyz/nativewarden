@@ -16,9 +16,11 @@
 //! - `qr`: reading the QR codes in a picture of the screen, to scan an authenticator key.
 //! - `update`: reading the signed update list a release publishes.
 //! - `autofill`: matching logins to web pages and apps.
+//! - `passkey`: the passkeys kept in logins, and the formats and rules for signing in with one
+//!   or creating one.
 //! - `icons`: fetching and caching website icons for logins.
 //! - `session`: state machine coordinating login, unlock, lock, sync, item CRUD, attachments,
-//!   Sends, auto-fill, and the SSH agent.
+//!   Sends, auto-fill, passkeys, and the SSH agent.
 //! - `housekeeping`: periodic background tasks such as idle auto-lock and scheduled sync.
 //! - `ssh_agent`: SSH agent protocol framing for `ssh` and `git`, backed by vault SSH keys.
 //! - `app`: presentation layer for graphical clients (views, item details, editor drafts,
@@ -40,6 +42,7 @@ mod generator;
 mod housekeeping;
 mod icons;
 mod model;
+mod passkey;
 mod paths;
 mod push;
 mod qr;
@@ -82,6 +85,11 @@ pub use model::{
     AttachmentView, CardView, CollectionView, FieldKind, FieldSelector, FieldView, IdentityView,
     Item, ItemKind, ItemQuery, ItemSummary, LoginView, PastPasswordView, SshKeyView,
     TwoFactorAnswer, TwoFactorProvider, UriMatch,
+};
+pub use passkey::{
+    NewPasskey, PageAssertion, PagePasskeyCreate, PagePasskeyGet, PageRegistration, PasskeyAsked,
+    PasskeyAssertion, PasskeyCandidate, PasskeyCreated, PasskeyIdentity, PasskeyView,
+    decode as from_base64url, encode as to_base64url,
 };
 pub use paths::{DATA_DIR_VARIABLE, OPENSSH_PIPE, Paths, create_private_dir, home_dir};
 pub use qr::Picture;

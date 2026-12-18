@@ -11,9 +11,10 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    crypto::ItemCrypto,
+    crypto::{ItemCrypto, PasskeyKey},
     error::{Error, Result},
     model::{FieldKind, ItemKind, UriMatch},
+    passkey,
 };
 
 /// Maximum number of previous passwords retained per item (matching official Bitwarden clients).
@@ -415,6 +416,87 @@ pub enum Change {
     Set(Property, Option<String>),
     /// Replace the SSH key on an SSH key item.
     SshKey(SshKeyInput),
+    /// Remove the login's passkey. The website still has its public key, so signing in there
+    /// with a passkey stops working until a new one is created.
+    RemovePasskey,
+}
+
+/// A new passkey as a login stores it, before encryption. See [`crate::passkey`].
+pub(crate) struct NewStoredPasskey<'a> {
+    pub credential_id: &'a [u8],
+    pub key: &'a PasskeyKey,
+    pub rp_id: &'a str,
+    pub rp_name: Option<&'a str>,
+    pub user_handle: &'a [u8],
+    pub user_name: Option<&'a str>,
+    pub user_display_name: Option<&'a str>,
+    /// ISO-8601 timestamp of its creation.
+    pub created: &'a str,
+}
+
+/// Serializes a passkey with the fields and encodings Bitwarden's clients write: every value
+/// encrypted text but the creation date, with the user handle and the PKCS#8 private key in
+/// base64url, and the signature counter left at zero.
+fn passkey_entry(new: &NewStoredPasskey<'_>, crypto: &ItemCrypto<'_>) -> Result<Value> {
+    Ok(json!({
+        "credentialId": crypto.encrypt(&passkey::credential_id_text(new.credential_id))?,
+        "keyType": crypto.encrypt("public-key")?,
+        "keyAlgorithm": crypto.encrypt("ECDSA")?,
+        "keyCurve": crypto.encrypt("P-256")?,
+        "keyValue": crypto.encrypt(&new.key.to_stored()?)?,
+        "rpId": crypto.encrypt(new.rp_id)?,
+        "rpName": optional(new.rp_name, crypto)?,
+        "userHandle": crypto.encrypt(&passkey::encode(new.user_handle))?,
+        "userName": optional(new.user_name, crypto)?,
+        "userDisplayName": optional(new.user_display_name, crypto)?,
+        "counter": crypto.encrypt("0")?,
+        "discoverable": crypto.encrypt("true")?,
+        "creationDate": new.created,
+    }))
+}
+
+/// Puts a new passkey into a login that has none.
+///
+/// A login keeps one passkey, as in official clients, which use only the first. A login that
+/// has one already is refused instead of losing it.
+pub(crate) fn add_passkey(
+    object: &mut Map<String, Value>,
+    new: &NewStoredPasskey<'_>,
+    crypto: &ItemCrypto<'_>,
+) -> Result<()> {
+    let entry = passkey_entry(new, crypto)?;
+    let passkeys = list(login(object)?, "fido2Credentials")?;
+    if !passkeys.is_empty() {
+        return Err(Error::InvalidInput(
+            "this login already has a passkey".into(),
+        ));
+    }
+    passkeys.push(entry);
+    Ok(())
+}
+
+/// Sets the signature counter of the login's passkey with this credential ID.
+pub(crate) fn set_passkey_counter(
+    object: &mut Map<String, Value>,
+    credential_id: &[u8],
+    counter: u32,
+    crypto: &ItemCrypto<'_>,
+) -> Result<()> {
+    for entry in list(login(object)?, "fido2Credentials")? {
+        let stored = entry.get("credentialId").and_then(Value::as_str);
+        let is_it = crypto
+            .optional(stored)?
+            .and_then(|id| passkey::credential_id_bytes(&id))
+            .is_some_and(|id| id == credential_id);
+        if is_it {
+            entry.as_object_mut().ok_or_else(unexpected_shape)?.insert(
+                "counter".into(),
+                json!(crypto.encrypt(&counter.to_string())?),
+            );
+            return Ok(());
+        }
+    }
+    Err(Error::NoSuchField("passkey".into()))
 }
 
 /// Minimum server version known to store per-item encryption keys (matching official Bitwarden
@@ -448,17 +530,43 @@ pub(crate) fn keeps_item_keys(config: &Value) -> bool {
 ///
 /// Per-item keys bind fields to the item and enable URI checksum verification
 /// (see `Cipher::keeps_address`).
+#[cfg(test)]
 pub(crate) fn new_item_with_its_own_key(
     new: &NewItem,
     crypto: &ItemCrypto<'_>,
     folder_id: Option<&str>,
     user_id: &str,
 ) -> Result<Value> {
-    let (wrapped_key, own) = crypto.new_item_key()?;
-    let mut item = new_item(new, &own, folder_id, user_id)?;
-    item.as_object_mut()
-        .ok_or_else(unexpected_shape)?
-        .insert("key".into(), json!(wrapped_key));
+    new_item_holding(new, None, crypto, folder_id, user_id, true)
+}
+
+/// Builds a creation request for a personal vault item, as [`new_item`] or
+/// [`new_item_with_its_own_key`] does (`own_key`), with a new passkey in it when it is a login
+/// made to hold one. The passkey is encrypted with the key the rest of the item is.
+pub(crate) fn new_item_holding(
+    new: &NewItem,
+    passkey: Option<&NewStoredPasskey<'_>>,
+    crypto: &ItemCrypto<'_>,
+    folder_id: Option<&str>,
+    user_id: &str,
+    own_key: bool,
+) -> Result<Value> {
+    let own;
+    let (wrapped_key, crypto) = if own_key {
+        let (wrapped_key, made) = crypto.new_item_key()?;
+        own = made;
+        (Some(wrapped_key), &own)
+    } else {
+        (None, crypto)
+    };
+    let mut item = new_item(new, crypto, folder_id, user_id)?;
+    let object = item.as_object_mut().ok_or_else(unexpected_shape)?;
+    if let Some(wrapped_key) = wrapped_key {
+        object.insert("key".into(), json!(wrapped_key));
+    }
+    if let Some(passkey) = passkey {
+        add_passkey(object, passkey, crypto)?;
+    }
     Ok(item)
 }
 
@@ -555,12 +663,27 @@ pub(crate) fn new_item(
 /// calling this). `crypto` uses the item's key, `folder_id` resolves folder names to IDs, and
 /// `now` is an ISO-8601 timestamp string.
 pub(crate) fn edited(
-    mut item: Value,
+    item: Value,
     changes: &[Change],
     crypto: &ItemCrypto<'_>,
     folder_id: &dyn Fn(&str) -> Result<String>,
     user_id: &str,
     now: &str,
+) -> Result<Value> {
+    rewritten(item, user_id, |object| {
+        for change in changes {
+            apply(object, change, crypto, folder_id, now)?;
+        }
+        Ok(())
+    })
+}
+
+/// Builds an update request payload for an existing legacy-format item out of whatever
+/// `rewrite` does to the raw JSON fetched from the server. See [`edited`].
+pub(crate) fn rewritten(
+    mut item: Value,
+    user_id: &str,
+    rewrite: impl FnOnce(&mut Map<String, Value>) -> Result<()>,
 ) -> Result<Value> {
     let object = item.as_object_mut().ok_or_else(unexpected_shape)?;
     if object.get("edit") == Some(&Value::Bool(false)) {
@@ -569,9 +692,7 @@ pub(crate) fn edited(
         ));
     }
 
-    for change in changes {
-        apply(object, change, crypto, folder_id, now)?;
-    }
+    rewrite(object)?;
 
     // Send the last known revision so the server rejects conflicting concurrent updates.
     let revision = object.get("revisionDate").cloned().unwrap_or(Value::Null);
@@ -631,6 +752,14 @@ fn apply(
             }
         }
         Change::Password(password) => change_password(object, password.as_deref(), crypto, now)?,
+        Change::RemovePasskey => {
+            let login = login(object)?;
+            if list(login, "fido2Credentials")?.is_empty() {
+                return Err(Error::NoSuchField("passkey".into()));
+            }
+            // What official clients write for a login without one.
+            login.insert("fido2Credentials".into(), Value::Null);
+        }
         Change::AddUri(uri) => {
             let uris = list(login(object)?, "uris")?;
             if position(uris, "uri", uri, crypto)?.is_none() {

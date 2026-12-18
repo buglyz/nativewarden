@@ -8,8 +8,9 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
-    crypto::{ItemCrypto, KeyRing},
+    crypto::{ItemCrypto, KeyRing, PasskeyKey},
     error::{Error, Result},
+    passkey::{self, PasskeyFacts, PasskeyView},
     store::unix_seconds,
     totp,
     write::Property,
@@ -130,6 +131,10 @@ pub(crate) struct FillFacts {
     pub has_code: bool,
     /// Whether the item requires master password reprompt.
     pub reprompt: bool,
+    /// Whether the login holds a passkey, of any kind. A login keeps one.
+    pub holds_passkey: bool,
+    /// The login's passkeys that this client can sign in with.
+    pub passkeys: Vec<PasskeyFacts>,
 }
 
 /// Decrypted or per-field encrypted item payload. In the legacy format every string field is
@@ -190,6 +195,48 @@ pub(crate) struct Login {
     pub totp: Option<String>,
     #[serde(default, deserialize_with = "null_as_default")]
     pub uris: Vec<LoginUri>,
+    /// The login's passkeys. Official clients keep at most one, and use only the first.
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub fido2_credentials: Vec<Fido2Credential>,
+}
+
+/// A passkey (a WebAuthn credential) kept in a login. Every text field is encrypted in the
+/// legacy format; see [`crate::passkey`] for what each holds.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Fido2Credential {
+    pub credential_id: Option<String>,
+    pub key_type: Option<String>,
+    pub key_algorithm: Option<String>,
+    pub key_curve: Option<String>,
+    /// The private key. Read only to sign with; see [`Cipher::passkey_key`].
+    pub key_value: Option<String>,
+    pub rp_id: Option<String>,
+    pub rp_name: Option<String>,
+    pub user_handle: Option<String>,
+    pub user_name: Option<String>,
+    pub user_display_name: Option<String>,
+    /// The signature counter and whether the passkey is discoverable are text like the rest,
+    /// but a sealed item could hold a number or a boolean, so either is taken.
+    #[serde(default, deserialize_with = "text_of_any")]
+    pub counter: Option<String>,
+    #[serde(default, deserialize_with = "text_of_any")]
+    pub discoverable: Option<String>,
+    /// When the passkey was created. Never encrypted.
+    pub creation_date: Option<String>,
+}
+
+/// Reads text that may have been written as a number or a boolean.
+fn text_of_any<'de, D>(deserializer: D) -> std::result::Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(text) => Some(text),
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        serde_json::Value::Bool(yes) => Some(yes.to_string()),
+        _ => None,
+    })
 }
 
 #[derive(Clone, Deserialize)]
@@ -526,6 +573,9 @@ pub struct LoginView {
     /// URI match rule for each URI in `uris`, in the same order.
     #[serde(default)]
     pub uri_matches: Vec<UriMatch>,
+    /// The login's passkeys, without their private keys, which never leave the core.
+    #[serde(default)]
+    pub passkeys: Vec<PasskeyView>,
 }
 
 /// The card part of an item.
@@ -913,8 +963,9 @@ impl Cipher {
     }
 
     /// Decrypts the item summary and, for logins, non-secret autofill metadata.
-    /// Only inspects URI match rules and whether password/TOTP fields are non-empty, without
-    /// decrypting secrets on legacy items.
+    /// Only inspects URI match rules, whether password/TOTP fields are non-empty, and what
+    /// identifies each passkey (its website, credential ID, and account), without decrypting
+    /// secrets on legacy items: a passkey's private key is read only to sign with.
     pub(crate) fn outline(
         &self,
         keys: &KeyRing,
@@ -928,8 +979,38 @@ impl Cipher {
             has_password: login.password.as_deref().is_some_and(|it| !it.is_empty()),
             has_code: login.totp.as_deref().is_some_and(|it| !it.is_empty()),
             reprompt: self.reprompt != 0,
+            holds_passkey: !login.fido2_credentials.is_empty(),
+            passkeys: passkeys_of(login, &mut reader)
+                .into_iter()
+                .filter_map(|(view, usable)| usable.then(|| view.facts()).flatten())
+                .collect(),
         });
         Ok((summary, facts))
+    }
+
+    /// Reads the private key of the login's passkey with this credential ID, to sign with.
+    ///
+    /// Nothing else reads it: it is in no view of the item, so it never leaves the core.
+    pub(crate) fn passkey_key(&self, keys: &KeyRing, credential_id: &[u8]) -> Result<PasskeyKey> {
+        let (contents, mut reader) = self.open(keys)?;
+        let missing = || Error::NoSuchField("passkey".into());
+        let login = contents.login.as_ref().ok_or_else(missing)?;
+        for stored in &login.fido2_credentials {
+            let is_it = reader
+                .optional(stored.credential_id.as_deref())
+                .ok()
+                .flatten()
+                .and_then(|id| passkey::credential_id_bytes(&id))
+                .is_some_and(|id| id == credential_id);
+            if is_it {
+                let key = reader
+                    .optional(stored.key_value.as_deref())?
+                    .map(zeroize::Zeroizing::new)
+                    .ok_or_else(missing)?;
+                return PasskeyKey::from_stored(&key);
+            }
+        }
+        Err(missing())
     }
 
     /// Populates `matches` with the [`UriMatch`] for each non-empty URI added to the summary.
@@ -994,6 +1075,10 @@ impl Cipher {
                 totp: d.optional(login.totp.as_deref())?,
                 uris: summary.uris.clone(),
                 uri_matches,
+                passkeys: passkeys_of(login, d)
+                    .into_iter()
+                    .map(|(view, _)| view)
+                    .collect(),
             }),
             None => None,
         };
@@ -1145,6 +1230,48 @@ impl Cipher {
         };
         Ok((&self.attachments[index], views[index].clone()))
     }
+}
+
+/// Describes each passkey of `login`, and whether this client can sign in with it: its key must
+/// be an ECDSA key on P-256, the only kind Bitwarden's clients create.
+///
+/// A passkey that does not decrypt, or that lacks a credential ID or a relying party, is left
+/// out so that it does not hide the rest of the item.
+fn passkeys_of(login: &Login, reader: &mut Reader<'_>) -> Vec<(PasskeyView, bool)> {
+    let mut passkeys = Vec::with_capacity(login.fido2_credentials.len());
+    for stored in &login.fido2_credentials {
+        let mut read = |value: &Option<String>| reader.optional(value.as_deref()).ok().flatten();
+        let credential_id = read(&stored.credential_id)
+            .and_then(|id| passkey::credential_id_bytes(&id))
+            .filter(|id| !id.is_empty());
+        let (Some(credential_id), Some(rp_id)) = (credential_id, read(&stored.rp_id)) else {
+            continue;
+        };
+        let is = |text: Option<String>, wanted: &str| {
+            text.is_some_and(|text| text.eq_ignore_ascii_case(wanted))
+        };
+        let usable = is(read(&stored.key_type), "public-key")
+            && is(read(&stored.key_algorithm), "ECDSA")
+            && is(read(&stored.key_curve), "P-256");
+        let view = PasskeyView {
+            credential_id: passkey::encode(&credential_id),
+            rp_id,
+            rp_name: read(&stored.rp_name),
+            // Kept as base64url, as stored; anything else is not a user handle.
+            user_handle: read(&stored.user_handle)
+                .and_then(|handle| passkey::decode(&handle))
+                .map(|handle| passkey::encode(&handle)),
+            user_name: read(&stored.user_name),
+            user_display_name: read(&stored.user_display_name),
+            discoverable: is(read(&stored.discoverable), "true"),
+            counter: read(&stored.counter)
+                .and_then(|counter| counter.trim().parse().ok())
+                .unwrap_or(0),
+            created: stored.creation_date.as_deref().and_then(unix_seconds),
+        };
+        passkeys.push((view, usable));
+    }
+    passkeys
 }
 
 /// Reads item text fields, decrypting each field for legacy items or passing plaintext through

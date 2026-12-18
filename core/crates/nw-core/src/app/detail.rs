@@ -83,6 +83,10 @@ pub enum FieldRole {
     /// User-defined linked field referencing one of the item's built-in fields by its Bitwarden
     /// protocol ID (see [`linked_role`]).
     CustomLinked,
+    /// The login's passkey. When viewing, the value is when it was created, as Unix epoch
+    /// seconds; in the editor, it is the website the passkey signs in to, and the field can
+    /// only be removed. Its private key is in neither.
+    Passkey,
 }
 
 /// Bitwarden protocol IDs for built-in item fields that a linked custom field can reference.
@@ -159,7 +163,9 @@ impl FieldRole {
             | FieldRole::SendPassword
             | FieldRole::SendHideEmail
             | FieldRole::SendDisabled => ValueKind::YesOrNo,
-            FieldRole::SendDeletion | FieldRole::SendExpiration => ValueKind::Moment,
+            FieldRole::SendDeletion | FieldRole::SendExpiration | FieldRole::Passkey => {
+                ValueKind::Moment
+            }
             FieldRole::SendAccessCount | FieldRole::SendMaxAccessCount => ValueKind::Count,
             FieldRole::CardExpiryMonth => ValueKind::Month,
             FieldRole::CustomLinked => ValueKind::StandsFor,
@@ -298,7 +304,7 @@ impl FieldRole {
             | CardExpiryMonth | CardExpiryYear | CardSecurityCode | IdentityTitle
             | IdentityFirstName | IdentityMiddleName | IdentityLastName | IdentityUsername
             | IdentityCompany | SshPublicKey | SshFingerprint | SshPrivateKey | SendText
-            | SendFile => FieldGroup::Main,
+            | SendFile | Passkey => FieldGroup::Main,
         }
     }
 
@@ -644,6 +650,16 @@ fn fields_of(item: &Item) -> Vec<FullField> {
             true,
         );
         add(&mut fields, FieldRole::Totp, login.totp.as_deref(), true);
+        // A login keeps one passkey, and official clients show and use only the first.
+        if let Some(passkey) = login.passkeys.first() {
+            let created = passkey.created.or(item.created).unwrap_or_default();
+            add(
+                &mut fields,
+                FieldRole::Passkey,
+                Some(&created.to_string()),
+                false,
+            );
+        }
         for (index, uri) in login.uris.iter().enumerate() {
             let before = fields.len();
             add(&mut fields, FieldRole::Uri, Some(uri), false);
@@ -729,6 +745,54 @@ mod tests {
     use super::*;
     use crate::app::tests::login_item;
     use crate::model::FieldView;
+
+    #[test]
+    fn a_logins_passkey_is_shown_by_when_it_was_made() {
+        let mut item = login_item();
+        let passkey = |created| crate::PasskeyView {
+            credential_id: "EBESExQVFhcYGRobHB0eHw".into(),
+            rp_id: "github.com".into(),
+            rp_name: None,
+            user_handle: None,
+            user_name: Some("octocat".into()),
+            user_display_name: None,
+            discoverable: true,
+            counter: 0,
+            created,
+        };
+        item.login.as_mut().unwrap().passkeys = vec![passkey(Some(1_772_600_767))];
+        let detail = detail_of(&item, true, false);
+        let roles: Vec<FieldRole> = detail.fields.iter().map(|field| field.role).collect();
+        assert_eq!(
+            roles[..4],
+            [
+                FieldRole::Username,
+                FieldRole::Password,
+                FieldRole::Totp,
+                FieldRole::Passkey,
+            ]
+        );
+        let shown = &detail.fields[3];
+        assert_eq!(shown.value.as_deref(), Some("1772600767"));
+        assert_eq!(shown.kind, ValueKind::Moment);
+        assert_eq!(FieldRole::Passkey.group(), FieldGroup::Main);
+        // It is nothing to reveal or to copy: the passkey's key is not in the item at all.
+        assert!(!shown.concealed && !shown.copies && !shown.fixed_width());
+
+        // One that does not say when it was made goes by its login's creation.
+        item.created = Some(1_700_000_000);
+        item.login.as_mut().unwrap().passkeys = vec![passkey(None)];
+        let detail = detail_of(&item, true, false);
+        assert_eq!(detail.fields[3].value.as_deref(), Some("1700000000"));
+        // A login without one has no such field.
+        let detail = detail_of(&login_item(), true, false);
+        assert!(
+            detail
+                .fields
+                .iter()
+                .all(|field| field.role != FieldRole::Passkey)
+        );
+    }
 
     #[test]
     fn a_detail_lists_the_fields_in_order_and_carries_no_secret() {

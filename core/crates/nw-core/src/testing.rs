@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::{
     NewItem, Paths,
     api::ServerUrls,
-    crypto::{KdfParams, KeyRing, MasterKey},
+    crypto::{KdfParams, KeyRing, MasterKey, PasskeyKey},
     store::{self, Account, VaultCache, unix_now},
     write,
 };
@@ -84,6 +84,36 @@ pub fn account_on_disk(vector: &str, paths: &Paths) -> String {
 /// Encrypts and appends `items` to the cached vault written by [`account_on_disk`], returning
 /// their generated IDs in order. Useful for offline tests that need specific items without a server.
 pub fn items_on_disk(vector: &str, paths: &Paths, items: &[NewItem]) -> Vec<String> {
+    let items: Vec<(NewItem, Option<TestPasskey>)> =
+        items.iter().map(|item| (item.clone(), None)).collect();
+    logins_on_disk(vector, paths, &items)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// A passkey for a login of an offline test: the website it signs in to and the account there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TestPasskey {
+    /// Relying party ID.
+    pub rp_id: String,
+    /// The account's name at the website.
+    pub user_name: String,
+    /// The website's identifier for the account.
+    pub user_handle: Vec<u8>,
+    /// Credential ID, 16 bytes.
+    pub credential_id: [u8; 16],
+}
+
+/// Encrypts and appends `items` to the cached vault as [`items_on_disk`] does, each login with
+/// a newly made passkey when one is given for it. Returns each item's generated ID, in order,
+/// with the public key of its passkey (a `SubjectPublicKeyInfo` document) to check signatures
+/// against with [`passkey_signature_is_by`].
+pub fn logins_on_disk(
+    vector: &str,
+    paths: &Paths,
+    items: &[(NewItem, Option<TestPasskey>)],
+) -> Vec<(String, Option<Vec<u8>>)> {
     let read: Value = serde_json::from_str(vector).unwrap();
     let account = &read["account"];
     let wrapped_user_key = read["unlockMethods"]
@@ -103,15 +133,33 @@ pub fn items_on_disk(vector: &str, paths: &Paths, items: &[NewItem]) -> Vec<Stri
     let keys = KeyRing::unlock(&master_key, wrapped_user_key).unwrap();
     let crypto = keys.for_item(None, None).unwrap();
     let mut cache = store::load_vault(paths).unwrap().unwrap();
-    let mut ids = Vec::new();
-    for (index, item) in items.iter().enumerate() {
+    let mut made = Vec::new();
+    for (index, (item, passkey)) in items.iter().enumerate() {
         let id = format!("70000000-0000-4000-8000-{:012}", index + 1);
-        let mut cipher = write::new_item(item, &crypto, None, "user").unwrap();
+        let key = PasskeyKey::generate().unwrap();
+        let stored = passkey.as_ref().map(|passkey| write::NewStoredPasskey {
+            credential_id: &passkey.credential_id,
+            key: &key,
+            rp_id: &passkey.rp_id,
+            rp_name: None,
+            user_handle: &passkey.user_handle,
+            user_name: Some(&passkey.user_name),
+            user_display_name: None,
+            created: "2026-03-04T05:06:07.000Z",
+        });
+        let mut cipher =
+            write::new_item_holding(item, stored.as_ref(), &crypto, None, "user", false).unwrap();
         cipher["id"] = json!(id);
         cipher["revisionDate"] = json!("2026-01-02T03:04:05.000Z");
         cache.data["ciphers"].as_array_mut().unwrap().push(cipher);
-        ids.push(id);
+        made.push((id, stored.map(|_| key.public_key_der().unwrap())));
     }
     store::save_vault(paths, &cache).unwrap();
-    ids
+    made
+}
+
+/// Checks a passkey's signature of `message` (ASN.1 DER) against its public key (a
+/// `SubjectPublicKeyInfo` document), as a website would.
+pub fn passkey_signature_is_by(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    crate::crypto::passkey_signature_is_by(public_key, message, signature)
 }

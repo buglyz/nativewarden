@@ -58,6 +58,46 @@ fn connect(socket: &Path) -> Client {
     }
 }
 
+/// Every request that signs in with a passkey or makes one as an authenticator does: for a
+/// relying party the caller names, with client data the caller wrote.
+fn passkey_requests() -> Vec<Request> {
+    // In base64url: a credential ID of sixteen bytes and a hash of thirty-two.
+    let credential_id = "AQEBAQEBAQEBAQEBAQEBAQ".to_owned();
+    let hash = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI".to_owned();
+    vec![
+        Request::Passkeys {
+            rp_id: "example.com".into(),
+            allowed: Vec::new(),
+        },
+        Request::PasskeyAssert {
+            asked: nw_core::PasskeyAsked {
+                rp_id: "example.com".into(),
+                credential_id,
+                client_data_hash: hash.clone(),
+            },
+            password: None,
+        },
+        Request::PasskeyHomes {
+            rp_id: "example.com".into(),
+            search: String::new(),
+        },
+        Request::PasskeyCreate {
+            new: nw_core::NewPasskey {
+                rp_id: "example.com".into(),
+                rp_name: None,
+                user_handle: "c29tZW9uZQ".into(),
+                user_name: "someone".into(),
+                user_display_name: None,
+                client_data_hash: hash,
+                algorithms: vec![-7],
+                excluded: Vec::new(),
+                home: None,
+            },
+            password: None,
+        },
+    ]
+}
+
 fn refusal(reply: Reply) -> (ErrorCode, String) {
     match reply {
         Reply::Failure(failure) => (failure.code, failure.message),
@@ -108,6 +148,13 @@ fn the_socket_for_filling_in_answers_what_filling_in_takes_and_nothing_else() {
     assert_eq!(refusal(asked).0, ErrorCode::NotLoggedIn);
     let asked = client.call(Request::AskDeviceUnlock).unwrap();
     assert_eq!(refusal(asked).0, ErrorCode::NotLoggedIn);
+    // Passkeys are asked for here too, by the system's own WebAuthn client.
+    for request in passkey_requests() {
+        assert_eq!(
+            refusal(client.call(request).unwrap()).0,
+            ErrorCode::NotLoggedIn
+        );
+    }
 
     // All non-AutoFill requests are rejected on this socket.
     for request in [
@@ -345,6 +392,16 @@ fn the_agents_own_socket_says_it_is_in_an_app_and_does_not_ask_the_device_for_an
         message.contains("only allowed on the AutoFill socket"),
         "{message}"
     );
+    // Nor does it sign in with a passkey or make one for whoever asks: here that takes the
+    // browser requests, where the core checks which page is asking.
+    for request in passkey_requests() {
+        let (code, message) = refusal(client.call(request).unwrap());
+        assert_eq!(code, ErrorCode::InvalidInput);
+        assert!(
+            message.contains("only allowed on the AutoFill socket"),
+            "{message}"
+        );
+    }
     assert!(matches!(
         client.call(Request::Status).unwrap(),
         Reply::Status(_)

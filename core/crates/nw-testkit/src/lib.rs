@@ -11,6 +11,7 @@
 //! Methods panic on failure, which is the intended behavior for test fixtures.
 
 mod mail;
+pub mod passkey;
 mod recipient;
 mod tls;
 

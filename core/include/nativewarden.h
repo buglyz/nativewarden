@@ -171,6 +171,13 @@ typedef enum NwFieldRole {
    * linked-field ID; map it with `nw_linked_field_role`.
    */
   NW_FIELD_ROLE_CUSTOM_LINKED = 44,
+  /**
+   * The login's passkey. When viewing, its value is when the passkey was created (Unix epoch
+   * seconds, `NW_VALUE_KIND_MOMENT`); in the editor it is the website the passkey signs in
+   * to, shown read-only, and the field can only be removed. The passkey's private key is in
+   * neither.
+   */
+  NW_FIELD_ROLE_PASSKEY = 45,
 } NwFieldRole;
 
 /**
@@ -1327,6 +1334,41 @@ typedef struct NwFillIdentities NwFillIdentities;
  * `nw_filler_*`.
  */
 typedef struct NwFiller NwFiller;
+
+/**
+ * A request to create a passkey, for `nw_filler_passkey_create`. Build one with
+ * `nw_new_passkey` and the `nw_new_passkey_*` functions.
+ */
+typedef struct NwNewPasskey NwNewPasskey;
+
+/**
+ * A passkey's answer to a sign-in request, returned by `nw_filler_passkey_assert`: what the
+ * system's WebAuthn client hands to the website. It holds no secret.
+ */
+typedef struct NwPasskeyAssertion NwPasskeyAssertion;
+
+/**
+ * List of passkeys that can answer a sign-in request, returned by `nw_filler_passkeys`.
+ */
+typedef struct NwPasskeyCandidates NwPasskeyCandidates;
+
+/**
+ * A newly created passkey, returned by `nw_filler_passkey_create`: what the system's WebAuthn
+ * client hands to the website to register it. It holds no secret.
+ */
+typedef struct NwPasskeyCreated NwPasskeyCreated;
+
+/**
+ * Non-secret passkey identities exported to OS AutoFill stores. See
+ * `nw_app_passkey_identities`.
+ */
+typedef struct NwPasskeyIdentities NwPasskeyIdentities;
+
+/**
+ * A list of credential IDs: the passkeys a sign-in request allows, for `nw_filler_passkeys`.
+ * Build one with `nw_passkey_ids_new` and `nw_passkey_ids_add`.
+ */
+typedef struct NwPasskeyIds NwPasskeyIds;
 
 /**
  * Immutable snapshot of the current UI state. Read via `nw_snapshot_*` accessors.
@@ -4301,11 +4343,12 @@ bool nw_fill_candidates_has_code(const struct NwFillCandidates *candidates, size
 bool nw_fill_candidates_reprompt(const struct NwFillCandidates *candidates, size_t index);
 
 /**
- * Frees an `NwFillCandidates` list returned by `nw_filler_candidates`. Null is ignored.
+ * Frees an `NwFillCandidates` list returned by `nw_filler_candidates` or
+ * `nw_filler_passkey_homes`. Null is ignored.
  *
  * # Safety
  *
- * `candidates` must be null or an unfreed pointer returned by `nw_filler_candidates`.
+ * `candidates` must be null or an unfreed pointer returned by one of them.
  */
 void nw_fill_candidates_free(struct NwFillCandidates *candidates);
 
@@ -4375,6 +4418,461 @@ const char *nw_fill_credential_code(const struct NwFillCredential *credential);
  * `credential` must be null or an unfreed pointer returned by `nw_filler_credential`.
  */
 void nw_fill_credential_free(struct NwFillCredential *credential);
+
+/**
+ * Exports the non-secret description of every passkey in the unlocked vault that can sign in
+ * (item ID, website, account name, credential ID, and user handle), none from the trash. Does
+ * not reset the idle auto-lock timer.
+ *
+ * Returns null if the vault is locked or `app` is null. Free the result with
+ * `nw_passkey_identities_free`.
+ *
+ * # Safety
+ *
+ * `app` must be null or valid.
+ */
+struct NwPasskeyIdentities *nw_app_passkey_identities(const struct NwApp *app);
+
+/**
+ * Returns the number of exported passkey identities.
+ *
+ * # Safety
+ *
+ * `identities` must be null or valid.
+ */
+size_t nw_passkey_identities_count(const struct NwPasskeyIdentities *identities);
+
+/**
+ * Returns the vault item ID of the login holding the passkey at `index`, or null if out of
+ * range. Valid until `nw_passkey_identities_free`.
+ *
+ * # Safety
+ *
+ * `identities` must be null or valid.
+ */
+const char *nw_passkey_identities_id(const struct NwPasskeyIdentities *identities, size_t index);
+
+/**
+ * Returns the relying party ID (the website's domain, e.g. `example.com`) of the passkey at
+ * `index`, or null if out of range. Valid until `nw_passkey_identities_free`.
+ *
+ * # Safety
+ *
+ * `identities` must be null or valid.
+ */
+const char *nw_passkey_identities_rp_id(const struct NwPasskeyIdentities *identities, size_t index);
+
+/**
+ * Returns the name of the account the passkey at `index` signs in to (the name the website
+ * gave it, or else the login's username or name), or null if out of range. Valid until
+ * `nw_passkey_identities_free`.
+ *
+ * # Safety
+ *
+ * `identities` must be null or valid.
+ */
+const char *nw_passkey_identities_user_name(const struct NwPasskeyIdentities *identities,
+                                            size_t index);
+
+/**
+ * Returns the credential ID of the passkey at `index` and writes its length in bytes to
+ * `length`, or returns null (and writes zero) if out of range. Valid until
+ * `nw_passkey_identities_free`.
+ *
+ * # Safety
+ *
+ * `identities` must be null or valid; `length` must be null or point to writable storage.
+ */
+const uint8_t *nw_passkey_identities_credential_id(const struct NwPasskeyIdentities *identities,
+                                                   size_t index,
+                                                   size_t *length);
+
+/**
+ * Returns the user handle (the website's identifier for the account) of the passkey at `index`
+ * and writes its length in bytes to `length`, which is zero for a passkey that has none.
+ * Returns null (and writes zero) if out of range. Valid until `nw_passkey_identities_free`.
+ *
+ * # Safety
+ *
+ * `identities` must be null or valid; `length` must be null or point to writable storage.
+ */
+const uint8_t *nw_passkey_identities_user_handle(const struct NwPasskeyIdentities *identities,
+                                                 size_t index,
+                                                 size_t *length);
+
+/**
+ * Frees an `NwPasskeyIdentities` list returned by `nw_app_passkey_identities`. Null is ignored.
+ *
+ * # Safety
+ *
+ * `identities` must be null or an unfreed pointer returned by `nw_app_passkey_identities`.
+ */
+void nw_passkey_identities_free(struct NwPasskeyIdentities *identities);
+
+/**
+ * Creates an empty list of credential IDs. Free it with `nw_passkey_ids_free`.
+ */
+struct NwPasskeyIds *nw_passkey_ids_new(void);
+
+/**
+ * Adds the credential ID of `length` bytes at `id` to the list.
+ *
+ * # Safety
+ *
+ * `ids` must be null or valid, with no concurrent calls on it; `id` must be null or point to
+ * `length` readable bytes.
+ */
+void nw_passkey_ids_add(struct NwPasskeyIds *ids, const uint8_t *id, size_t length);
+
+/**
+ * Frees an `NwPasskeyIds` list returned by `nw_passkey_ids_new`. Null is ignored.
+ *
+ * # Safety
+ *
+ * `ids` must be null or an unfreed pointer returned by `nw_passkey_ids_new`.
+ */
+void nw_passkey_ids_free(struct NwPasskeyIds *ids);
+
+/**
+ * Queries the passkeys that can answer a sign-in request for the website `rp_id` (its relying
+ * party ID), sorted by the name of their logins: those among `allowed`, or with `allowed` null
+ * or empty, those that can sign in without the website naming them.
+ *
+ * Returns null if the vault is locked or unreachable. Free the result with
+ * `nw_passkey_candidates_free`.
+ *
+ * # Safety
+ *
+ * `filler` and `allowed` must be null or valid; `rp_id` must be null or a NUL-terminated UTF-8
+ * string.
+ */
+struct NwPasskeyCandidates *nw_filler_passkeys(const struct NwFiller *filler,
+                                               const char *rp_id,
+                                               const struct NwPasskeyIds *allowed);
+
+/**
+ * Returns the number of passkeys in the list.
+ *
+ * # Safety
+ *
+ * `candidates` must be null or valid.
+ */
+size_t nw_passkey_candidates_count(const struct NwPasskeyCandidates *candidates);
+
+/**
+ * Returns the vault item ID of the login holding the passkey at `index`, or null if out of
+ * range. Valid until `nw_passkey_candidates_free`.
+ *
+ * # Safety
+ *
+ * `candidates` must be null or valid.
+ */
+const char *nw_passkey_candidates_id(const struct NwPasskeyCandidates *candidates, size_t index);
+
+/**
+ * Returns the name of the login holding the passkey at `index`, or null if out of range. Valid
+ * until `nw_passkey_candidates_free`.
+ *
+ * # Safety
+ *
+ * `candidates` must be null or valid.
+ */
+const char *nw_passkey_candidates_name(const struct NwPasskeyCandidates *candidates, size_t index);
+
+/**
+ * Returns the name of the account the passkey at `index` signs in to, or null if it has none
+ * or `index` is out of range. Valid until `nw_passkey_candidates_free`.
+ *
+ * # Safety
+ *
+ * `candidates` must be null or valid.
+ */
+const char *nw_passkey_candidates_user_name(const struct NwPasskeyCandidates *candidates,
+                                            size_t index);
+
+/**
+ * Returns the credential ID of the passkey at `index` and writes its length in bytes to
+ * `length`, or returns null (and writes zero) if out of range. Valid until
+ * `nw_passkey_candidates_free`.
+ *
+ * # Safety
+ *
+ * `candidates` must be null or valid; `length` must be null or point to writable storage.
+ */
+const uint8_t *nw_passkey_candidates_credential_id(const struct NwPasskeyCandidates *candidates,
+                                                   size_t index,
+                                                   size_t *length);
+
+/**
+ * Returns whether the login holding the passkey at `index` requires a master password reprompt
+ * before the passkey signs.
+ *
+ * # Safety
+ *
+ * `candidates` must be null or valid.
+ */
+bool nw_passkey_candidates_reprompt(const struct NwPasskeyCandidates *candidates, size_t index);
+
+/**
+ * Frees an `NwPasskeyCandidates` list returned by `nw_filler_passkeys`. Null is ignored.
+ *
+ * # Safety
+ *
+ * `candidates` must be null or an unfreed pointer returned by `nw_filler_passkeys`.
+ */
+void nw_passkey_candidates_free(struct NwPasskeyCandidates *candidates);
+
+/**
+ * Signs in to the website `rp_id` (its relying party ID) with the passkey whose credential ID
+ * is the `credential_id_length` bytes at `credential_id`, for a request whose client data
+ * hashes (SHA-256) to the `client_data_hash_length` bytes at `client_data_hash`.
+ *
+ * The passkey signs only for the website it was created for and only while the vault is
+ * unlocked, and its signature reports the user as present and verified, so ask the user before
+ * calling this. If the login requires a master password reprompt, `password` must be provided;
+ * omitting it sets `problem` to `NW_PROBLEM_PASSWORD_REQUIRED` and a wrong password sets
+ * `NW_PROBLEM_WRONG_PASSWORD`. Other failure codes include `NW_PROBLEM_LOCKED`,
+ * `NW_PROBLEM_NOT_FOUND` (no such passkey for this website), and `NW_PROBLEM_NETWORK`.
+ *
+ * Returns null on failure (writing the error code to `problem` if non-null). Free the result
+ * with `nw_passkey_assertion_free`.
+ *
+ * # Safety
+ *
+ * `filler` must be null or valid; `rp_id` and `password` must be null or NUL-terminated UTF-8
+ * strings; `credential_id` and `client_data_hash` must be null or point to as many readable
+ * bytes as their lengths say; `problem` must be null or point to writable storage.
+ */
+struct NwPasskeyAssertion *nw_filler_passkey_assert(const struct NwFiller *filler,
+                                                    const char *rp_id,
+                                                    const uint8_t *credential_id,
+                                                    size_t credential_id_length,
+                                                    const uint8_t *client_data_hash,
+                                                    size_t client_data_hash_length,
+                                                    const char *password,
+                                                    enum NwProblem *problem);
+
+/**
+ * Returns the vault item ID of the login whose passkey signed, or null if `assertion` is null.
+ * Valid until `nw_passkey_assertion_free`.
+ *
+ * # Safety
+ *
+ * `assertion` must be null or valid.
+ */
+const char *nw_passkey_assertion_item(const struct NwPasskeyAssertion *assertion);
+
+/**
+ * Returns the credential ID of the passkey that signed and writes its length in bytes to
+ * `length`, or returns null (and writes zero) if `assertion` is null. Valid until
+ * `nw_passkey_assertion_free`.
+ *
+ * # Safety
+ *
+ * `assertion` must be null or valid; `length` must be null or point to writable storage.
+ */
+const uint8_t *nw_passkey_assertion_credential_id(const struct NwPasskeyAssertion *assertion,
+                                                  size_t *length);
+
+/**
+ * Returns the authenticator data that was signed and writes its length in bytes to `length`,
+ * or returns null (and writes zero) if `assertion` is null. Valid until
+ * `nw_passkey_assertion_free`.
+ *
+ * # Safety
+ *
+ * `assertion` must be null or valid; `length` must be null or point to writable storage.
+ */
+const uint8_t *nw_passkey_assertion_authenticator_data(const struct NwPasskeyAssertion *assertion,
+                                                       size_t *length);
+
+/**
+ * Returns the signature (ECDSA with SHA-256 on P-256, in ASN.1 DER) over the authenticator
+ * data and the hash of the client data, and writes its length in bytes to `length`. Returns
+ * null (and writes zero) if `assertion` is null. Valid until `nw_passkey_assertion_free`.
+ *
+ * # Safety
+ *
+ * `assertion` must be null or valid; `length` must be null or point to writable storage.
+ */
+const uint8_t *nw_passkey_assertion_signature(const struct NwPasskeyAssertion *assertion,
+                                              size_t *length);
+
+/**
+ * Returns the user handle (the website's identifier for the account) and writes its length in
+ * bytes to `length`. Returns null (and writes zero) if the passkey has none or `assertion` is
+ * null. Valid until `nw_passkey_assertion_free`.
+ *
+ * # Safety
+ *
+ * `assertion` must be null or valid; `length` must be null or point to writable storage.
+ */
+const uint8_t *nw_passkey_assertion_user_handle(const struct NwPasskeyAssertion *assertion,
+                                                size_t *length);
+
+/**
+ * Frees an `NwPasskeyAssertion` returned by `nw_filler_passkey_assert`. Null is ignored.
+ *
+ * # Safety
+ *
+ * `assertion` must be null or an unfreed pointer returned by `nw_filler_passkey_assert`.
+ */
+void nw_passkey_assertion_free(struct NwPasskeyAssertion *assertion);
+
+/**
+ * Queries the logins a new passkey for the website `rp_id` (its relying party ID) could be
+ * kept in, sorted by name: the logins for that website, or matching `search` across the entire
+ * vault when `search` is non-empty. A login that already holds a passkey is never among them,
+ * since a login keeps one.
+ *
+ * Returns null if the vault is locked, unreachable, or cannot be written by this client (see
+ * `nw_filler_message`). Read the result with the `nw_fill_candidates_*` accessors and free it
+ * with `nw_fill_candidates_free`.
+ *
+ * # Safety
+ *
+ * `filler` must be null or valid; `rp_id` and `search` must be null or NUL-terminated UTF-8
+ * strings.
+ */
+struct NwFillCandidates *nw_filler_passkey_homes(const struct NwFiller *filler,
+                                                 const char *rp_id,
+                                                 const char *search);
+
+/**
+ * Starts a request to create a passkey for the account `user_name` at the website `rp_id` (its
+ * relying party ID), whose identifier for the account (the user handle) is the
+ * `user_handle_length` bytes at `user_handle`, for client data that hashes (SHA-256) to the
+ * `client_data_hash_length` bytes at `client_data_hash`.
+ *
+ * Returns null if `rp_id`, `user_handle`, or `client_data_hash` is null or `rp_id` is invalid
+ * UTF-8. Free the result with `nw_new_passkey_free`.
+ *
+ * # Safety
+ *
+ * `rp_id` and `user_name` must be null or NUL-terminated UTF-8 strings; `user_handle` and
+ * `client_data_hash` must be null or point to as many readable bytes as their lengths say.
+ */
+struct NwNewPasskey *nw_new_passkey(const char *rp_id,
+                                    const char *user_name,
+                                    const uint8_t *user_handle,
+                                    size_t user_handle_length,
+                                    const uint8_t *client_data_hash,
+                                    size_t client_data_hash_length);
+
+/**
+ * Sets the website's name for itself and the account's display name, when the system gives
+ * them. Either may be null to leave it unset.
+ *
+ * # Safety
+ *
+ * `new_passkey` must be null or valid, with no concurrent calls on it; `rp_name` and
+ * `user_display_name` must be null or NUL-terminated UTF-8 strings.
+ */
+void nw_new_passkey_name(struct NwNewPasskey *new_passkey,
+                         const char *rp_name,
+                         const char *user_display_name);
+
+/**
+ * Adds a COSE algorithm identifier the website accepts for the new passkey's key. A request
+ * that names none accepts any; one that names some must name ES256 (-7), the only kind of key
+ * made here, or `nw_filler_passkey_create` fails with `NW_PROBLEM_UNSUPPORTED`.
+ *
+ * # Safety
+ *
+ * `new_passkey` must be null or valid, with no concurrent calls on it.
+ */
+void nw_new_passkey_accept(struct NwNewPasskey *new_passkey, int64_t algorithm);
+
+/**
+ * Adds the credential ID of a passkey the website says the account already has (the `length`
+ * bytes at `credential_id`). If the vault holds one of these, no second passkey is made.
+ *
+ * # Safety
+ *
+ * `new_passkey` must be null or valid, with no concurrent calls on it; `credential_id` must be
+ * null or point to `length` readable bytes.
+ */
+void nw_new_passkey_exclude(struct NwNewPasskey *new_passkey,
+                            const uint8_t *credential_id,
+                            size_t length);
+
+/**
+ * Frees an `NwNewPasskey` returned by `nw_new_passkey`. Null is ignored.
+ *
+ * # Safety
+ *
+ * `new_passkey` must be null or an unfreed pointer returned by `nw_new_passkey`.
+ */
+void nw_new_passkey_free(struct NwNewPasskey *new_passkey);
+
+/**
+ * Creates the passkey `new_passkey` describes and saves it: in the login with the vault item
+ * ID `home` (one of `nw_filler_passkey_homes`), or with `home` null, in a new login named after
+ * the website. Blocks while the main app saves it on the server, and succeeds only once it is
+ * stored, so that a website is never told of a passkey the vault does not hold.
+ *
+ * Ask the user before calling this. If `home` requires a master password reprompt, `password`
+ * must be provided; omitting it sets `problem` to `NW_PROBLEM_PASSWORD_REQUIRED` and a wrong
+ * password sets `NW_PROBLEM_WRONG_PASSWORD`. `NW_PROBLEM_INVALID_INPUT` means the vault already
+ * holds one of the passkeys the request excludes, or `home` already holds a passkey;
+ * `NW_PROBLEM_UNSUPPORTED` that the website accepts no key of the kind made here or the vault
+ * cannot be written by this client. `nw_filler_message` says which.
+ *
+ * Returns null on failure (writing the error code to `problem` if non-null). Free the result
+ * with `nw_passkey_created_free`.
+ *
+ * # Safety
+ *
+ * `filler` and `new_passkey` must be null or valid; `home` and `password` must be null or
+ * NUL-terminated UTF-8 strings; `problem` must be null or point to writable storage.
+ */
+struct NwPasskeyCreated *nw_filler_passkey_create(const struct NwFiller *filler,
+                                                  const struct NwNewPasskey *new_passkey,
+                                                  const char *home,
+                                                  const char *password,
+                                                  enum NwProblem *problem);
+
+/**
+ * Returns the vault item ID of the login the passkey was saved in, or null if `created` is
+ * null. Valid until `nw_passkey_created_free`.
+ *
+ * # Safety
+ *
+ * `created` must be null or valid.
+ */
+const char *nw_passkey_created_item(const struct NwPasskeyCreated *created);
+
+/**
+ * Returns the credential ID of the new passkey and writes its length in bytes to `length`, or
+ * returns null (and writes zero) if `created` is null. Valid until `nw_passkey_created_free`.
+ *
+ * # Safety
+ *
+ * `created` must be null or valid; `length` must be null or point to writable storage.
+ */
+const uint8_t *nw_passkey_created_credential_id(const struct NwPasskeyCreated *created,
+                                                size_t *length);
+
+/**
+ * Returns the attestation object of the new passkey (its authenticator data, with the public
+ * key, and no attestation statement) and writes its length in bytes to `length`. Returns null
+ * (and writes zero) if `created` is null. Valid until `nw_passkey_created_free`.
+ *
+ * # Safety
+ *
+ * `created` must be null or valid; `length` must be null or point to writable storage.
+ */
+const uint8_t *nw_passkey_created_attestation_object(const struct NwPasskeyCreated *created,
+                                                     size_t *length);
+
+/**
+ * Frees an `NwPasskeyCreated` returned by `nw_filler_passkey_create`. Null is ignored.
+ *
+ * # Safety
+ *
+ * `created` must be null or an unfreed pointer returned by `nw_filler_passkey_create`.
+ */
+void nw_passkey_created_free(struct NwPasskeyCreated *created);
 
 /**
  * Returns the ID of the active save-login offer, or 0 if none is active.

@@ -485,6 +485,47 @@ async fn handle(request: Request, core: &Core, stop: &Notify) -> Reply {
                 }
                 Reply::Credential(credential)
             }),
+        Request::Passkeys { rp_id, allowed } => core
+            .passkey_candidates(&rp_id, &allowed)
+            .map(Reply::Passkeys),
+        Request::PasskeyAssert { asked, password } => core
+            .passkey_assert(&asked, password.as_ref().map(|password| password.as_str()))
+            .await
+            .map(Reply::Assertion),
+        Request::PasskeyHomes { rp_id, search } => {
+            core.passkey_homes(&rp_id, &search).map(Reply::Candidates)
+        }
+        Request::PasskeyCreate { new, password } => core
+            .passkey_create(&new, password.as_ref().map(|password| password.as_str()))
+            .await
+            .map(Reply::PasskeyCreated),
+        Request::BrowserPasskeys { page, asked } => {
+            core.browser_passkeys(&page, &asked).map(Reply::Passkeys)
+        }
+        Request::BrowserPasskeyGet {
+            page,
+            asked,
+            credential_id,
+        } => core
+            .browser_passkey_get(&page, &asked, &credential_id)
+            .await
+            .map(Reply::PageAssertion),
+        Request::BrowserPasskeyHomes {
+            page,
+            asked,
+            search,
+        } => core
+            .browser_passkey_homes(&page, &asked, &search)
+            .map(|logins| {
+                Reply::PageLogins(nw_core::PageLogins {
+                    logins,
+                    at_once: None,
+                })
+            }),
+        Request::BrowserPasskeyCreate { page, asked, home } => core
+            .browser_passkey_create(&page, &asked, home.as_deref())
+            .await
+            .map(Reply::PageRegistration),
         Request::BrowserLogins {
             page,
             search,

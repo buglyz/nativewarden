@@ -332,7 +332,7 @@ pub struct NwFiller {
 }
 
 impl NwFiller {
-    fn client(&self) -> MutexGuard<'_, FillClient> {
+    pub(crate) fn client(&self) -> MutexGuard<'_, FillClient> {
         self.client.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -349,7 +349,7 @@ fn filler_state(state: FillState) -> NwFillerState {
 }
 
 /// Maps an autofill IPC error to `NwProblem`.
-fn unanswered(why: Unanswered) -> NwProblem {
+pub(crate) fn unanswered(why: Unanswered) -> NwProblem {
     match why {
         Unanswered::Unreachable | Unanswered::Incompatible | Unanswered::Untrusted => {
             NwProblem::Network
@@ -603,6 +603,15 @@ impl From<FillCandidate> for CandidateRow {
     }
 }
 
+impl NwFillCandidates {
+    /// Wraps the logins of a reply for C.
+    pub(crate) fn of(candidates: Vec<FillCandidate>) -> Self {
+        Self {
+            rows: candidates.into_iter().map(CandidateRow::from).collect(),
+        }
+    }
+}
+
 /// Queries candidate logins matching the targets registered with `nw_filler_add_target`, or
 /// matching `search` across the entire vault when `search` is non-empty.
 ///
@@ -628,9 +637,7 @@ pub unsafe extern "C" fn nw_filler_candidates(
         // SAFETY: the caller promises `search` is null or a NUL-terminated string.
         let search = unsafe { str_from(search) }.unwrap_or_default();
         match filler.client().candidates(search, with_code) {
-            Ok(candidates) => Box::into_raw(Box::new(NwFillCandidates {
-                rows: candidates.into_iter().map(CandidateRow::from).collect(),
-            })),
+            Ok(candidates) => Box::into_raw(Box::new(NwFillCandidates::of(candidates))),
             Err(_) => ptr::null_mut(),
         }
     })
@@ -758,11 +765,12 @@ pub unsafe extern "C" fn nw_fill_candidates_reprompt(
     unsafe { candidate(candidates, index, false, |row| row.reprompt) }
 }
 
-/// Frees an `NwFillCandidates` list returned by `nw_filler_candidates`. Null is ignored.
+/// Frees an `NwFillCandidates` list returned by `nw_filler_candidates` or
+/// `nw_filler_passkey_homes`. Null is ignored.
 ///
 /// # Safety
 ///
-/// `candidates` must be null or an unfreed pointer returned by `nw_filler_candidates`.
+/// `candidates` must be null or an unfreed pointer returned by one of them.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nw_fill_candidates_free(candidates: *mut NwFillCandidates) {
     if !candidates.is_null() {

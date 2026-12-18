@@ -586,6 +586,68 @@ pub(crate) fn ssh_sign(private_key: &str, blob: &[u8], data: &[u8], flags: u32) 
     signer.sign(data, flags).map_err(refused)
 }
 
+/// COSE algorithm identifier of the one kind of key a passkey has here: ECDSA on P-256 with
+/// SHA-256.
+pub(crate) const ES256: i64 = nw_crypto::passkey::ES256;
+
+/// A passkey's private key. It is read from a login only to sign with and is in no view of the
+/// item, so it never leaves the core.
+pub(crate) struct PasskeyKey(nw_crypto::passkey::PasskeyKey);
+
+impl PasskeyKey {
+    /// Generates the key of a new passkey.
+    pub(crate) fn generate() -> Result<Self> {
+        nw_crypto::passkey::PasskeyKey::generate()
+            .map(Self)
+            .map_err(crypto_error("could not generate a passkey"))
+    }
+
+    /// Reads a key as a login stores it: its PKCS#8 document in base64url.
+    pub(crate) fn from_stored(text: &str) -> Result<Self> {
+        let unreadable = || Error::Crypto("the passkey's key has an unexpected format".into());
+        let document = crate::passkey::decode(text)
+            .map(zeroize::Zeroizing::new)
+            .ok_or_else(unreadable)?;
+        nw_crypto::passkey::PasskeyKey::from_pkcs8(&document)
+            .map(Self)
+            .map_err(|_| unreadable())
+    }
+
+    /// Writes the key as a login stores it.
+    pub(crate) fn to_stored(&self) -> Result<zeroize::Zeroizing<String>> {
+        let document = self
+            .0
+            .to_pkcs8()
+            .map_err(crypto_error("could not encode the passkey's key"))?;
+        Ok(zeroize::Zeroizing::new(crate::passkey::encode(&document)))
+    }
+
+    /// Signs `message`, returning the signature as WebAuthn carries it (ASN.1 DER).
+    pub(crate) fn sign(&self, message: &[u8]) -> Result<Vec<u8>> {
+        self.0
+            .sign(message)
+            .map_err(crypto_error("could not sign with the passkey"))
+    }
+
+    /// The public key as a `SubjectPublicKeyInfo` document.
+    pub(crate) fn public_key_der(&self) -> Result<Vec<u8>> {
+        self.0
+            .public_key_der()
+            .map_err(crypto_error("could not encode the passkey's public key"))
+    }
+
+    /// The public key as a COSE key, as a new passkey's authenticator data carries it.
+    pub(crate) fn cose_public_key(&self) -> Vec<u8> {
+        self.0.cose_public_key()
+    }
+}
+
+/// Checks a passkey's signature of `message` against its public key document.
+#[cfg(any(test, feature = "testing"))]
+pub(crate) fn passkey_signature_is_by(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    nw_crypto::passkey::verify(public_key, message, signature).is_ok()
+}
+
 fn ssh_key_input(key: nw_crypto::ssh::SshKey) -> SshKeyInput {
     SshKeyInput {
         private_key: key.private_key.to_string(),

@@ -56,7 +56,7 @@ Documentation on how NativeWarden is structured, built, and tested:
 
 - [Architecture](docs/architecture.md): a shared Rust core handles all logic, with native desktop UIs built on top via a C ABI.
 - [Development](docs/development.md): building, testing, versioning, and icon generation.
-- [The macOS app](macos/README.md), [the Windows app](windows/README.md), [auto-typing logins](docs/typing.md), [the browser extension](browser/README.md), and [the command line](cli/README.md).
+- [The macOS app](macos/README.md), [the Windows app](windows/README.md), [auto-typing logins](docs/typing.md), [passkeys](docs/passkeys.md), [the browser extension](browser/README.md), and [the command line](cli/README.md).
 - [Cryptography](docs/cryptography.md): encryption formats, security invariants, and verification.
 - [What is missing](docs/what-is-missing.md) and [test coverage](docs/what-is-missing.md#test-coverage).
 - [AGENTS.md](AGENTS.md): the design principles every change must follow.

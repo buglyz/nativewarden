@@ -1,12 +1,13 @@
 //! Creating, editing, trashing, restoring, and deleting vault items and folders.
 
-use super::Core;
+use super::{Core, Unlocked};
 use crate::{
     api::Call,
+    crypto::ItemCrypto,
     error::{Error, Result},
     model::{Cipher, ItemQuery, ItemSummary},
     store::{iso_timestamp, unix_now},
-    write::{self, Change, NewItem, NewLogin},
+    write::{self, Change, NewItem, NewLogin, NewStoredPasskey},
 };
 
 impl Core {
@@ -26,6 +27,16 @@ impl Core {
     /// Requires an unlocked vault and network access, and syncs afterward so the local cache
     /// reflects the server state.
     pub async fn create_item(&self, new: NewItem) -> Result<ItemSummary> {
+        self.create_item_holding(new, None).await
+    }
+
+    /// Creates an item as [`Core::create_item`] does, with a new passkey in it when it is a
+    /// login made to hold one (see [`Core::passkey_create`]).
+    pub(super) async fn create_item_holding(
+        &self,
+        new: NewItem,
+        passkey: Option<&NewStoredPasskey<'_>>,
+    ) -> Result<ItemSummary> {
         let _network = self.network.lock().await;
         let api = self.api(self.account()?.server)?;
         // Query server config to see whether it preserves per-item keys; fall back to keyless
@@ -42,11 +53,8 @@ impl Core {
                 None => None,
             };
             let crypto = unlocked.keys.for_item(None, None)?;
-            if own_key {
-                write::new_item_with_its_own_key(&new, &crypto, folder_id.as_deref(), user_id)?
-            } else {
-                write::new_item(&new, &crypto, folder_id.as_deref(), user_id)?
-            }
+            let folder_id = folder_id.as_deref();
+            write::new_item_holding(&new, passkey, &crypto, folder_id, user_id, own_key)?
         };
         let created = self.authorized(&api, Call::CreateItem(&request)).await?;
         self.sync_with(&api).await?;
@@ -124,10 +132,33 @@ impl Core {
         }
         // Reject read-only vaults locally before making any network requests.
         self.state().unlocked()?.keys.check_writable()?;
+        let id = self.id_of(query)?;
+        self.rewrite_item(&id, |current, crypto, unlocked, user_id| {
+            let folder_id = |name: &str| unlocked.directory.folder_id(name);
+            let now = iso_timestamp(unix_now());
+            write::edited(current, &changes, crypto, &folder_id, user_id, &now)
+        })
+        .await?;
+        self.summary_of(&id)
+    }
+
+    /// Replaces the item with `id` on the server by what `rewrite` makes of it, then syncs.
+    ///
+    /// `rewrite` is given the latest item JSON, fetched from the server first, and the item's
+    /// key context, and returns the update request (see [`write::rewritten`]). It runs only
+    /// once the fetched item is known to be under the same keys as the synced copy.
+    pub(super) async fn rewrite_item(
+        &self,
+        id: &str,
+        rewrite: impl FnOnce(
+            serde_json::Value,
+            &ItemCrypto<'_>,
+            &Unlocked,
+            &str,
+        ) -> Result<serde_json::Value>,
+    ) -> Result<()> {
         let _network = self.network.lock().await;
         let api = self.api(self.account()?.server)?;
-        let id = self.id_of(query)?;
-        let id = id.as_str();
         let current = self.authorized(&api, Call::Item(id)).await?;
 
         let request = {
@@ -150,14 +181,11 @@ impl Core {
                 .ok_or_else(|| Error::NotFound(id.to_owned()))?
                 .check_same_keys(&cipher)?;
             let crypto = cipher.crypto(&unlocked.keys)?;
-            let folder_id = |name: &str| unlocked.directory.folder_id(name);
-            let now = iso_timestamp(unix_now());
-            write::edited(current, &changes, &crypto, &folder_id, user_id, &now)?
+            rewrite(current, &crypto, unlocked, user_id)?
         };
         self.authorized(&api, Call::UpdateItem(id, &request))
             .await?;
-        self.sync_with(&api).await?;
-        self.summary_of(id)
+        self.sync_with(&api).await
     }
 
     /// Moves an item to the trash.
@@ -216,6 +244,27 @@ mod tests {
         tamper: impl Fn(&mut Value),
         changes: &[Change],
     ) -> (KeyRing, Value, Value) {
+        let (keys, original, request) = rewrite(item_name, tamper, |item, crypto| {
+            let folder = |name: &str| Ok(format!("id-of-{name}"));
+            write::edited(
+                item,
+                changes,
+                crypto,
+                &folder,
+                "the-user-id",
+                "2026-01-02T03:04:05.000Z",
+            )
+        });
+        (keys, original, request.unwrap())
+    }
+
+    /// Rewrites one of a vector's items with `rewrite` and returns the request it made, along
+    /// with the keys and the item as the "server" described it.
+    fn rewrite(
+        item_name: &str,
+        tamper: impl Fn(&mut Value),
+        rewrite: impl FnOnce(Value, &ItemCrypto<'_>) -> Result<Value>,
+    ) -> (KeyRing, Value, Result<Value>) {
         let vector: Value = serde_json::from_str(include_str!(
             "../../tests/vectors/bitwarden/users/v1-pbkdf2-password.json"
         ))
@@ -246,16 +295,7 @@ mod tests {
         let cipher: Cipher = serde_json::from_value(original.clone()).unwrap();
         let request = {
             let crypto = cipher.crypto(&keys).unwrap();
-            let folder = |name: &str| Ok(format!("id-of-{name}"));
-            write::edited(
-                original.clone(),
-                changes,
-                &crypto,
-                &folder,
-                "the-user-id",
-                "2026-01-02T03:04:05.000Z",
-            )
-            .unwrap()
+            rewrite(original.clone(), &crypto)
         };
         (keys, original, request)
     }
@@ -313,6 +353,137 @@ mod tests {
             read_back(&keys, &swapped).login.unwrap().uris,
             ["a password that looks like a.host"]
         );
+    }
+
+    #[test]
+    fn a_passkey_is_stored_as_bitwardens_clients_store_one_and_the_rest_of_the_login_is_kept() {
+        for item_name in ["Keyless Login", "Keyed Login"] {
+            let key = crate::crypto::PasskeyKey::generate().unwrap();
+            let credential_id: Vec<u8> = (0x10..0x20).collect();
+            let new = NewStoredPasskey {
+                credential_id: &credential_id,
+                key: &key,
+                rp_id: "example.com",
+                rp_name: Some("Example"),
+                user_handle: &[0xfb, 0xff, 0xfe],
+                user_name: Some("me@example.com"),
+                user_display_name: None,
+                created: "2026-03-04T05:06:07.000Z",
+            };
+            let add = |item: Value, crypto: &ItemCrypto<'_>| {
+                write::rewritten(item, "the-user-id", |object| {
+                    write::add_passkey(object, &new, crypto)
+                })
+            };
+            let (keys, original, request) = rewrite(item_name, |_| {}, add);
+            let request = request.unwrap();
+
+            // One passkey, with the members official clients read, each of them encrypted text
+            // but the date.
+            let stored = request["login"]["fido2Credentials"].as_array().unwrap();
+            assert_eq!(stored.len(), 1, "{item_name}");
+            let cipher: Cipher = serde_json::from_value(original.clone()).unwrap();
+            let crypto = cipher.crypto(&keys).unwrap();
+            let read = |member: &str| {
+                let text = stored[0][member].as_str().unwrap();
+                assert!(text.starts_with("2."), "{member} is not encrypted");
+                crypto.text(text).unwrap()
+            };
+            assert_eq!(read("credentialId"), "10111213-1415-1617-1819-1a1b1c1d1e1f");
+            assert_eq!(read("keyType"), "public-key");
+            assert_eq!(read("keyAlgorithm"), "ECDSA");
+            assert_eq!(read("keyCurve"), "P-256");
+            assert_eq!(read("rpId"), "example.com");
+            assert_eq!(read("rpName"), "Example");
+            assert_eq!(read("userHandle"), "-__-");
+            assert_eq!(read("userName"), "me@example.com");
+            assert_eq!(read("counter"), "0");
+            assert_eq!(read("discoverable"), "true");
+            assert!(stored[0]["userDisplayName"].is_null());
+            assert_eq!(stored[0]["creationDate"], "2026-03-04T05:06:07.000Z");
+            let members = stored[0].as_object().unwrap().len();
+            assert_eq!(members, 13, "nothing Bitwarden's clients do not write");
+            // The private key is its PKCS#8 document in base64url, and it is the key made.
+            let kept = crate::crypto::PasskeyKey::from_stored(&read("keyValue")).unwrap();
+            assert_eq!(
+                kept.public_key_der().unwrap(),
+                key.public_key_der().unwrap()
+            );
+            assert!(!read("keyValue").contains(['+', '/', '=']));
+
+            // Read back, it is the login's passkey, and the key that signs is the one made.
+            let after = read_back(&keys, &request);
+            let passkey = &after.login.as_ref().unwrap().passkeys[0];
+            assert_eq!(passkey.rp_id, "example.com");
+            assert_eq!(passkey.user_handle.as_deref(), Some("-__-"));
+            assert!(passkey.discoverable);
+            assert_eq!(passkey.created, Some(1_772_600_767));
+            let mut saved = request.clone();
+            saved["id"] = json!("an-id");
+            let saved: Cipher = serde_json::from_value(saved).unwrap();
+            let signs = saved.passkey_key(&keys, &credential_id).unwrap();
+            assert_eq!(
+                signs.public_key_der().unwrap(),
+                key.public_key_der().unwrap()
+            );
+            assert!(saved.passkey_key(&keys, b"another passkey").is_err());
+
+            // Nothing else of the login changed, and the request is an update like any other.
+            for member in ["username", "password", "totp", "uris"] {
+                assert_eq!(request["login"][member], original["login"][member]);
+            }
+            assert_eq!(request["name"], original["name"]);
+            assert_eq!(request["key"], original["key"]);
+            assert_eq!(request["lastKnownRevisionDate"], original["revisionDate"]);
+            assert_eq!(request["encryptedFor"], "the-user-id");
+
+            // A login keeps one passkey: a second is refused, and so the first is not lost.
+            let has_one = |item: &mut Value| {
+                item["login"]["fido2Credentials"] = json!(stored.clone());
+            };
+            let (_, _, second) = rewrite(item_name, has_one, add);
+            assert!(matches!(
+                second,
+                Err(Error::InvalidInput(said)) if said.contains("already has a passkey")
+            ));
+
+            // Its count can be set, and it can be removed, which leaves the login without one.
+            let count = |item: Value, crypto: &ItemCrypto<'_>| {
+                write::rewritten(item, "the-user-id", |object| {
+                    write::set_passkey_counter(object, &credential_id, 42, crypto)?;
+                    let counted = object["login"]["fido2Credentials"][0]["counter"].as_str();
+                    assert_eq!(crypto.text(counted.unwrap()).unwrap(), "42");
+                    write::set_passkey_counter(object, b"another passkey", 1, crypto)
+                })
+            };
+            let (_, _, counted) = rewrite(item_name, has_one, count);
+            assert!(matches!(counted, Err(Error::NoSuchField(_))));
+            let (keys, _, removed) = edit(item_name, has_one, &[Change::RemovePasskey]);
+            assert!(removed["login"]["fido2Credentials"].is_null());
+            assert!(
+                read_back(&keys, &removed)
+                    .login
+                    .unwrap()
+                    .passkeys
+                    .is_empty()
+            );
+            assert_eq!(removed["login"]["password"], original["login"]["password"]);
+        }
+
+        // There is nothing to remove from a login without one, and no passkey for a note.
+        let nothing = |item: Value, crypto: &ItemCrypto<'_>| {
+            let folder = |name: &str| Ok(name.to_owned());
+            write::edited(
+                item,
+                &[Change::RemovePasskey],
+                crypto,
+                &folder,
+                "user",
+                "now",
+            )
+        };
+        let (_, _, removed) = rewrite("Keyed Login", |_| {}, nothing);
+        assert!(matches!(removed, Err(Error::NoSuchField(_))));
     }
 
     #[test]

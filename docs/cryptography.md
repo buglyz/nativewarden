@@ -2,7 +2,7 @@
 
 Cryptography is the part of a password manager that must never be wrong, so this document explains exactly what `nw-crypto` implements, what it omits, and how it is verified.
 
-`nw-crypto` does not implement any cryptographic primitives itself. AES, HMAC, PBKDF2, Argon2, HKDF, RSA, AES-GCM, and XChaCha20-Poly1305 all come from the [RustCrypto](https://github.com/RustCrypto) crates. `nw-crypto` implements Bitwarden's encryption formats on top of those primitives, covering both schemes currently in use:
+`nw-crypto` does not implement any cryptographic primitives itself. AES, HMAC, PBKDF2, Argon2, HKDF, RSA, ECDSA, AES-GCM, and XChaCha20-Poly1305 all come from the [RustCrypto](https://github.com/RustCrypto) crates. `nw-crypto` implements Bitwarden's encryption formats on top of those primitives, covering both schemes currently in use:
 
 The **classic encryption format** (used by most accounts): derives the master key from the master password, unwraps the user key, encrypts vault values with AES-256-CBC plus HMAC-SHA256 authentication, and wraps shared keys with RSA. NativeWarden both reads and writes this format, implemented from Bitwarden's documented specifications and cross-checked against [rbw](https://github.com/doy/rbw) and Bitwarden's own code.
 
@@ -19,6 +19,8 @@ Where design choices existed, `nw-crypto` takes the stricter option:
 - **Strict COSE validation.** In the newer format, values are decrypted only with the key ID they declare, keys are unwrapped only from envelopes typed as keys, and domain-separated envelopes cannot be cross-substituted. In five edge cases (such as non-canonical padding), `nw-crypto` intentionally rejects malformed inputs that Bitwarden's reference implementation accepts but never writes; a dedicated test tracks these cases.
 - **KDF parameter bounds.** Because the server sends KDF parameters before authentication, dangerously weak parameters are rejected, and excessively expensive parameters are capped to prevent denial-of-service attacks.
 - **Key zeroization and crash hardening.** Keys, KDF intermediates, and cipher state are zeroized on drop. Memory is not `mlock`ed, so pages could still swap to disk. Processes holding vault keys disable core dumps (`RLIMIT_CORE = 0`), and on Linux set `PR_SET_DUMPABLE = 0` so crash reporters cannot collect memory dumps and other same-user processes cannot attach debuggers.
+
+**Passkeys** are signed with ECDSA on P-256 from RustCrypto's `p256`, the same crate Bitwarden's Rust code uses for them. `nw-crypto` reads and writes the key as the PKCS#8 document a login stores, signs (deterministically, per RFC 6979, so signing needs no random numbers), and encodes the public key; it is checked against a key and a signature made by OpenSSL and against the RFC 6979 known answer. The private key is decrypted only to sign and is in no view of an item, so it never leaves the core. What a signature covers, and when one is made, is described in [passkeys](passkeys.md#passkeys).
 
 The server is trusted only with ciphertext and access control. Additional server-tampering protections:
 

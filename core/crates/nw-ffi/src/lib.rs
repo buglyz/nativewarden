@@ -74,6 +74,7 @@ mod rules;
 
 mod code;
 mod fill;
+mod passkey;
 mod save;
 mod typing;
 
@@ -94,6 +95,7 @@ pub use detail::*;
 pub use draft::*;
 pub use fill::*;
 pub use lifetime::*;
+pub use passkey::*;
 pub use rules::*;
 pub use save::*;
 pub use secrets::*;

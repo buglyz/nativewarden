@@ -560,6 +560,7 @@ mod tests {
                 totp: Some("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ".into()),
                 uris: vec!["apptitle://GitHub Desktop".into()],
                 uri_matches: vec![Default::default()],
+                passkeys: Vec::new(),
             }),
             card: None,
             identity: None,
@@ -633,6 +634,7 @@ mod tests {
             totp: Some(String::new()),
             uris: Vec::new(),
             uri_matches: Vec::new(),
+            passkeys: Vec::new(),
         });
         bare.fields.clear();
         let listed = fields(&bare, now);

@@ -16,7 +16,8 @@ use std::{
 };
 
 use nw_core::{
-    ErrorCode, FillCandidate, FillCredential, FillTarget, FillWanted, Status, VaultState,
+    ErrorCode, FillCandidate, FillCredential, FillTarget, FillWanted, NewPasskey, PasskeyAsked,
+    PasskeyAssertion, PasskeyCandidate, PasskeyCreated, Status, VaultState,
 };
 
 use crate::{
@@ -187,6 +188,67 @@ impl FillClient {
             wanted: Some(wanted),
         })?
         .credential()
+        .map_err(unexpected)
+    }
+
+    /// Queries the passkeys that can answer a sign-in request for the relying party `rp_id`:
+    /// those among `allowed` (credential IDs in base64url), or with none named, those that
+    /// need no naming.
+    pub fn passkeys(
+        &mut self,
+        rp_id: &str,
+        allowed: &[String],
+    ) -> Result<Vec<PasskeyCandidate>, Unanswered> {
+        self.ask(|| Request::Passkeys {
+            rp_id: rp_id.to_owned(),
+            allowed: allowed.to_vec(),
+        })?
+        .passkeys()
+        .map_err(unexpected)
+    }
+
+    /// Signs in with a passkey. Pass `password` when the login requires master password
+    /// reprompt.
+    pub fn passkey_assert(
+        &mut self,
+        asked: &PasskeyAsked,
+        password: Option<&str>,
+    ) -> Result<PasskeyAssertion, Unanswered> {
+        self.ask(|| Request::PasskeyAssert {
+            asked: asked.clone(),
+            password: password.map(|password| password.to_owned().into()),
+        })?
+        .assertion()
+        .map_err(unexpected)
+    }
+
+    /// Queries the logins a new passkey for the relying party `rp_id` could be kept in, or
+    /// with `search` the logins it finds anywhere in the vault.
+    pub fn passkey_homes(
+        &mut self,
+        rp_id: &str,
+        search: &str,
+    ) -> Result<Vec<FillCandidate>, Unanswered> {
+        self.ask(|| Request::PasskeyHomes {
+            rp_id: rp_id.to_owned(),
+            search: search.to_owned(),
+        })?
+        .candidates()
+        .map_err(unexpected)
+    }
+
+    /// Creates a passkey and saves it where `new` says. Pass `password` when that is a login
+    /// that requires master password reprompt.
+    pub fn passkey_create(
+        &mut self,
+        new: &NewPasskey,
+        password: Option<&str>,
+    ) -> Result<PasskeyCreated, Unanswered> {
+        self.ask(|| Request::PasskeyCreate {
+            new: new.clone(),
+            password: password.map(|password| password.to_owned().into()),
+        })?
+        .passkey_created()
         .map_err(unexpected)
     }
 

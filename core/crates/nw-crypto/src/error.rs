@@ -49,6 +49,10 @@ pub enum Error {
     #[error("invalid SSH key: {0}")]
     SshKey(&'static str),
 
+    /// A passkey's key is not a P-256 key, or could not be encoded or used.
+    #[error("invalid passkey key: {0}")]
+    PasskeyKey(&'static str),
+
     /// Decrypted bytes expected to be UTF-8 text are not valid UTF-8.
     #[error("decrypted value is not valid UTF-8")]
     NotText,

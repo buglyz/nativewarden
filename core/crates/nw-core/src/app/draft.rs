@@ -101,7 +101,10 @@ impl DraftField {
             value,
             concealed,
             matching: UriMatch::Default,
-            fixed: matches!(role, FieldRole::SshPublicKey | FieldRole::SshFingerprint),
+            fixed: matches!(
+                role,
+                FieldRole::SshPublicKey | FieldRole::SshFingerprint | FieldRole::Passkey
+            ),
             required: false,
         }
     }
@@ -366,12 +369,12 @@ impl Draft {
         }
     }
 
-    /// Whether the field at `index` can be removed (URIs and custom fields only; built-in fields
-    /// can only be cleared).
+    /// Whether the field at `index` can be removed (URIs, custom fields, and a login's passkey;
+    /// other built-in fields can only be cleared).
     pub fn can_remove(&self, index: usize) -> bool {
-        self.fields
-            .get(index)
-            .is_some_and(|field| field.role == FieldRole::Uri || is_custom(field.role))
+        self.fields.get(index).is_some_and(|field| {
+            matches!(field.role, FieldRole::Uri | FieldRole::Passkey) || is_custom(field.role)
+        })
     }
 
     /// Builds a draft from an existing item. Unsupported item types expose only name, custom
@@ -389,6 +392,14 @@ impl Draft {
                     DraftField::new(FieldRole::Password, part(|login| &login.password), true),
                     DraftField::new(FieldRole::Totp, part(|login| &login.totp), true),
                 ]);
+                // A passkey is shown by the website it signs in to, and can only be removed.
+                if let Some(passkey) = login.and_then(|login| login.passkeys.first()) {
+                    fields.push(DraftField::new(
+                        FieldRole::Passkey,
+                        Some(&passkey.rp_id),
+                        false,
+                    ));
+                }
                 let uris = login.map(|login| login.uris.as_slice()).unwrap_or_default();
                 for (index, uri) in uris.iter().enumerate() {
                     let matching = login.and_then(|login| login.uri_matches.get(index));

@@ -10,8 +10,11 @@ publish.workspace = true
 
 [dependencies]
 data-encoding = "2"
+getrandom = { version = "0.4", features = ["sys_rng"] }
 hmac = "0.13"
 nw-crypto = { workspace = true }
+# Checks passkey signatures the way a website would, without going through `nw-crypto`.
+p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdsa", "pkcs8"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring", "pem"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "form", "multipart"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

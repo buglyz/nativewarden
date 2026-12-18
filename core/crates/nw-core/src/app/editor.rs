@@ -60,6 +60,10 @@ impl Editor {
                 changes.push(change(new.value(role)));
             }
         }
+        // A passkey cannot be edited or added in the editor, only removed.
+        if old.value(FieldRole::Passkey).is_some() && new.value(FieldRole::Passkey).is_none() {
+            changes.push(Change::RemovePasskey);
+        }
         if new.uris() != old.uris() {
             changes.push(Change::Uris(new.uris()));
         }
@@ -847,6 +851,7 @@ mod tests {
                 Change::Set(..) => "set",
                 Change::SshKey(_) => "ssh key",
                 Change::Reprompt(_) => "reprompt",
+                Change::RemovePasskey => "remove passkey",
             })
             .collect()
     }
@@ -1292,6 +1297,70 @@ mod tests {
         // Secure notes have only the Notes field.
         let editor = editor_on_new(ItemKind::SecureNote, None);
         assert_eq!(rows(&editor.draft), [(FieldRole::Notes, "", "", false)]);
+    }
+
+    /// A login like [`login_item`] that holds a passkey for GitHub.
+    fn login_with_a_passkey() -> Item {
+        let mut item = login_item();
+        item.login.as_mut().unwrap().passkeys = vec![crate::PasskeyView {
+            credential_id: "EBESExQVFhcYGRobHB0eHw".into(),
+            rp_id: "github.com".into(),
+            rp_name: Some("GitHub".into()),
+            user_handle: Some("b2N0b2NhdA".into()),
+            user_name: Some("octocat".into()),
+            user_display_name: None,
+            discoverable: true,
+            counter: 0,
+            created: Some(1_772_600_767),
+        }];
+        item
+    }
+
+    #[test]
+    fn a_logins_passkey_is_shown_in_the_editor_and_can_only_be_removed() {
+        let item = login_with_a_passkey();
+        let mut editor = editor_on(&item);
+        let index = editor
+            .draft
+            .fields
+            .iter()
+            .position(|field| field.role == FieldRole::Passkey)
+            .expect("the passkey is one of the login's fields");
+        // It comes after the authenticator key and names the website it signs in to.
+        assert_eq!(editor.draft.fields[index - 1].role, FieldRole::Totp);
+        let shown = &editor.draft.fields[index];
+        assert_eq!(shown.value, "github.com");
+        assert!(shown.fixed && !shown.concealed);
+        assert_eq!(shown.control(), crate::app::Control::Shown);
+        assert!(editor.draft.can_remove(index));
+        assert!(!editor.draft.can_add(FieldRole::Passkey));
+        assert!(!editor.is_changed());
+
+        // Removing it is the one change, and the rest of the login is left alone.
+        editor.draft.fields.remove(index);
+        assert_eq!(kinds(&editor.changes()), ["remove passkey"]);
+        assert!(editor.can_save());
+
+        // A login without one has no such field, and nothing is removed from it.
+        let mut editor = editor_on(&login_item());
+        assert!(
+            editor
+                .draft
+                .fields
+                .iter()
+                .all(|field| field.role != FieldRole::Passkey)
+        );
+        field(&mut editor.draft, FieldRole::Username).value = "someone else".into();
+        assert_eq!(kinds(&editor.changes()), ["username"]);
+        // Nor does a new login: a passkey is made by a website, not typed in.
+        let editor = editor_on_new(ItemKind::Login, None);
+        assert!(
+            editor
+                .draft
+                .fields
+                .iter()
+                .all(|field| field.role != FieldRole::Passkey)
+        );
     }
 
     #[test]

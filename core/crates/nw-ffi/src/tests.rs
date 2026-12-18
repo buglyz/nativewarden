@@ -4764,6 +4764,440 @@ fn filling_in_is_answered_with_nulls_where_there_is_nothing_to_ask() {
     assert!(unsafe { nw_app_fill_identities(shell.app) }.is_null());
 }
 
+/// Exercises passkeys through the C ABI: what the system is told of them, signing in with one
+/// and finding where a new one could go from an AutoFill extension's side of the socket, and
+/// how a login's passkey is shown and removed.
+#[test]
+#[cfg(unix)]
+fn a_passkey_signs_in_for_what_fills_logins_in_through_the_c_abi() {
+    use nw_core::{
+        ItemKind, NewItem,
+        testing::{self, TestPasskey},
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let paths = nw_core::Paths::in_dir(dir.path());
+    let password = testing::account_on_disk(testing::CLASSIC, &paths);
+    let login = |name: &str, username: &str, address: &str| {
+        let mut new = NewItem::named(ItemKind::Login, name);
+        new.username = Some(username.to_owned());
+        new.password = Some(format!("{name}-password"));
+        new.uris = vec![address.into()];
+        new
+    };
+    let passkey = |rp_id: &str, user_name: &str, byte: u8| {
+        Some(TestPasskey {
+            rp_id: rp_id.to_owned(),
+            user_name: user_name.to_owned(),
+            user_handle: vec![byte; 5],
+            credential_id: [byte; 16],
+        })
+    };
+    let mut guarded = login("Guarded", "root", "https://example.org");
+    guarded.reprompt = true;
+    let made = testing::logins_on_disk(
+        testing::CLASSIC,
+        &paths,
+        &[
+            (
+                login("Site", "me", "https://example.com"),
+                passkey("example.com", "me@example.com", 1),
+            ),
+            (guarded, passkey("example.org", "root@example.org", 2)),
+            (login("Plain", "plain", "https://www.example.com"), None),
+        ],
+    );
+    let public_key = |index: usize| made[index].1.clone().unwrap();
+    let shell = Shell::in_dir(dir, false);
+    let password = c(&password);
+    shell.unlock(&password);
+    let app = shell.app;
+
+    /// Copies the bytes an accessor gives, with the length it writes.
+    fn bytes(read: impl FnOnce(*mut usize) -> *const u8) -> Option<Vec<u8>> {
+        let mut length = usize::MAX;
+        let pointer = read(&mut length);
+        if pointer.is_null() {
+            assert_eq!(length, 0, "no bytes have no length");
+            return None;
+        }
+        // SAFETY: the accessor returned `length` readable bytes.
+        Some(unsafe { std::slice::from_raw_parts(pointer, length) }.to_vec())
+    }
+
+    // What the system is told: where each passkey signs in and for whom, and no secret.
+    let told = unsafe { nw_app_passkey_identities(app) };
+    assert_eq!(unsafe { nw_passkey_identities_count(told) }, 2);
+    for (index, rp_id, user_name, byte) in [
+        (0, "example.org", "root@example.org", 2_u8),
+        (1, "example.com", "me@example.com", 1),
+    ] {
+        unsafe {
+            let id = string(nw_passkey_identities_id(told, index)).unwrap();
+            assert_eq!(id, made[if byte == 1 { 0 } else { 1 }].0);
+            assert_eq!(
+                string(nw_passkey_identities_rp_id(told, index)).unwrap(),
+                rp_id
+            );
+            assert_eq!(
+                string(nw_passkey_identities_user_name(told, index)).unwrap(),
+                user_name
+            );
+            assert_eq!(
+                bytes(|length| nw_passkey_identities_credential_id(told, index, length)),
+                Some(vec![byte; 16])
+            );
+            assert_eq!(
+                bytes(|length| nw_passkey_identities_user_handle(told, index, length)),
+                Some(vec![byte; 5])
+            );
+        }
+    }
+    unsafe {
+        assert!(nw_passkey_identities_id(told, 2).is_null());
+        assert_eq!(
+            bytes(|length| nw_passkey_identities_credential_id(told, 2, length)),
+            None
+        );
+        // A length is not needed to get the bytes.
+        assert!(!nw_passkey_identities_user_handle(told, 0, ptr::null_mut()).is_null());
+        nw_passkey_identities_free(told);
+    }
+
+    // An extension's side: a client of the app over its socket for filling in.
+    let path = c(shell.dir.path().join("fills.sock").to_str().unwrap());
+    assert!(unsafe { nw_app_serve_fills(app, path.as_ptr(), None, ptr::null_mut()) });
+    let filler = unsafe { nw_filler_new(path.as_ptr(), None, ptr::null_mut()) };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while unsafe { nw_filler_state(filler) } == NwFillerState::Unreachable {
+        assert!(Instant::now() < deadline, "autofill server never listened");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let (com, org) = (c("example.com"), c("example.org"));
+
+    // The passkeys for a website: any that need no naming, or those the website names.
+    let offered = |rp_id: &CStr, allowed: *const NwPasskeyIds| -> Vec<(String, Vec<u8>, bool)> {
+        let offered = unsafe { nw_filler_passkeys(filler, rp_id.as_ptr(), allowed) };
+        assert!(!offered.is_null());
+        let rows = (0..unsafe { nw_passkey_candidates_count(offered) })
+            .map(|index| unsafe {
+                assert!(string(nw_passkey_candidates_id(offered, index)).is_some());
+                assert!(string(nw_passkey_candidates_user_name(offered, index)).is_some());
+                (
+                    string(nw_passkey_candidates_name(offered, index)).unwrap(),
+                    bytes(|length| nw_passkey_candidates_credential_id(offered, index, length))
+                        .unwrap(),
+                    nw_passkey_candidates_reprompt(offered, index),
+                )
+            })
+            .collect();
+        unsafe {
+            assert!(nw_passkey_candidates_name(offered, 9).is_null());
+            nw_passkey_candidates_free(offered);
+        }
+        rows
+    };
+    assert_eq!(
+        offered(&com, ptr::null()),
+        [("Site".to_owned(), vec![1; 16], false)]
+    );
+    assert_eq!(
+        offered(&org, ptr::null()),
+        [("Guarded".to_owned(), vec![2; 16], true)]
+    );
+    assert!(offered(&c("example.net"), ptr::null()).is_empty());
+    let named = nw_passkey_ids_new();
+    unsafe {
+        nw_passkey_ids_add(named, [2_u8; 16].as_ptr(), 16);
+        nw_passkey_ids_add(named, ptr::null(), 0);
+    }
+    assert!(offered(&com, named).is_empty(), "another website's passkey");
+    unsafe { nw_passkey_ids_add(named, [1_u8; 16].as_ptr(), 16) };
+    assert_eq!(offered(&com, named).len(), 1);
+    unsafe { nw_passkey_ids_free(named) };
+
+    // Signing in: what comes back is what a website checks, signed by the passkey's key.
+    let hash = [0x5a_u8; 32];
+    let sign = |rp_id: &CStr, id: u8, password: Option<&CStr>| {
+        let mut problem = NwProblem::Internal;
+        let assertion = unsafe {
+            nw_filler_passkey_assert(
+                filler,
+                rp_id.as_ptr(),
+                [id; 16].as_ptr(),
+                16,
+                hash.as_ptr(),
+                hash.len(),
+                password.map_or(ptr::null(), |password| password.as_ptr()),
+                &mut problem,
+            )
+        };
+        (assertion, problem)
+    };
+    let (signed, problem) = sign(&com, 1, None);
+    assert_eq!(problem, NwProblem::None);
+    unsafe {
+        assert_eq!(
+            string(nw_passkey_assertion_item(signed)).unwrap(),
+            made[0].0
+        );
+        assert_eq!(
+            bytes(|length| nw_passkey_assertion_credential_id(signed, length)),
+            Some(vec![1; 16])
+        );
+        assert_eq!(
+            bytes(|length| nw_passkey_assertion_user_handle(signed, length)),
+            Some(vec![1; 5])
+        );
+        let data = bytes(|length| nw_passkey_assertion_authenticator_data(signed, length)).unwrap();
+        assert_eq!(data.len(), 37);
+        // Present, verified, and backed up.
+        assert_eq!(data[32], 0b0001_1101);
+        let signature = bytes(|length| nw_passkey_assertion_signature(signed, length)).unwrap();
+        let message = [&data[..], &hash[..]].concat();
+        assert!(testing::passkey_signature_is_by(
+            &public_key(0),
+            &message,
+            &signature
+        ));
+        assert!(!testing::passkey_signature_is_by(
+            &public_key(1),
+            &message,
+            &signature
+        ));
+        nw_passkey_assertion_free(signed);
+    }
+    // Not for another website, and a login that asks for the password again only with it.
+    let (refused, problem) = sign(&org, 1, None);
+    assert!(refused.is_null());
+    assert_eq!(problem, NwProblem::NotFound);
+    let (refused, problem) = sign(&org, 2, None);
+    assert!(refused.is_null());
+    assert_eq!(problem, NwProblem::PasswordRequired);
+    let (refused, problem) = sign(&org, 2, Some(&c("not the password")));
+    assert!(refused.is_null());
+    assert_eq!(problem, NwProblem::WrongPassword);
+    let (signed, problem) = sign(&org, 2, Some(&password));
+    assert_eq!(problem, NwProblem::None);
+    unsafe {
+        let data = bytes(|length| nw_passkey_assertion_authenticator_data(signed, length)).unwrap();
+        let signature = bytes(|length| nw_passkey_assertion_signature(signed, length)).unwrap();
+        assert!(testing::passkey_signature_is_by(
+            &public_key(1),
+            &[&data[..], &hash[..]].concat(),
+            &signature
+        ));
+        nw_passkey_assertion_free(signed);
+    }
+
+    // A new passkey could go in the login for the website that has none.
+    let homes = |rp_id: &CStr, search: &str| -> Vec<String> {
+        let search = c(search);
+        let homes = unsafe { nw_filler_passkey_homes(filler, rp_id.as_ptr(), search.as_ptr()) };
+        assert!(!homes.is_null());
+        let names = (0..unsafe { nw_fill_candidates_count(homes) })
+            .map(|index| unsafe { string(nw_fill_candidates_name(homes, index)).unwrap() })
+            .collect();
+        unsafe { nw_fill_candidates_free(homes) };
+        names
+    };
+    assert_eq!(homes(&com, ""), ["Plain"]);
+    assert!(homes(&org, "").is_empty());
+    assert_eq!(homes(&org, "plain"), ["Plain"]);
+    assert!(homes(&com, "site").is_empty());
+
+    // Creating one is refused as the core refuses it, and otherwise waits on the server, which
+    // this vault has none of: nothing is reported as made.
+    let user_handle = [9_u8; 8];
+    let new = |rp_id: &CStr| unsafe {
+        nw_new_passkey(
+            rp_id.as_ptr(),
+            c("new@example.com").as_ptr(),
+            user_handle.as_ptr(),
+            user_handle.len(),
+            hash.as_ptr(),
+            hash.len(),
+        )
+    };
+    let create = |new: *const NwNewPasskey, home: Option<&str>| {
+        let home = home.map(c);
+        let mut problem = NwProblem::None;
+        let created = unsafe {
+            nw_filler_passkey_create(
+                filler,
+                new,
+                home.as_ref().map_or(ptr::null(), |home| home.as_ptr()),
+                ptr::null(),
+                &mut problem,
+            )
+        };
+        assert!(created.is_null());
+        let said = unsafe {
+            let message = nw_filler_message(filler);
+            let said = string(message);
+            nw_string_free(message);
+            said
+        };
+        (problem, said.unwrap_or_default())
+    };
+    let other_kind = new(&com);
+    unsafe {
+        nw_new_passkey_name(other_kind, c("Example").as_ptr(), ptr::null());
+        nw_new_passkey_accept(other_kind, -257);
+    }
+    let (problem, said) = create(other_kind, None);
+    assert_eq!(problem, NwProblem::Unsupported, "{said}");
+    let has_it = new(&com);
+    unsafe {
+        nw_new_passkey_accept(has_it, -7);
+        nw_new_passkey_exclude(has_it, [1_u8; 16].as_ptr(), 16);
+    }
+    let (problem, said) = create(has_it, None);
+    assert_eq!(problem, NwProblem::InvalidInput);
+    assert!(said.contains("already has a passkey"), "{said}");
+    let wanted = new(&com);
+    let (problem, said) = create(wanted, Some(&made[0].0));
+    assert_eq!(problem, NwProblem::InvalidInput);
+    assert!(said.contains("already has a passkey"), "{said}");
+    let (problem, _) = create(wanted, Some(&made[1].0));
+    assert_eq!(problem, NwProblem::InvalidInput, "a login with a passkey");
+    let (problem, said) = create(wanted, Some(&made[2].0));
+    assert_eq!(problem, NwProblem::Network, "{said}");
+    // A login of its own takes a vault that has been synced, which this one never was.
+    let (problem, said) = create(wanted, None);
+    assert_eq!(problem, NwProblem::InvalidInput);
+    assert!(said.contains("synced first"), "{said}");
+    unsafe {
+        for new in [other_kind, has_it, wanted] {
+            nw_new_passkey_free(new);
+        }
+    }
+
+    // In the app, the login shows its passkey by when it was made, and the editor shows it by
+    // its website, to be removed and nothing else.
+    shell.select("Site");
+    shell.until("the login is shown", |snapshot| unsafe {
+        nw_snapshot_detail_field_count(snapshot) > 0
+    });
+    shell.read(|snapshot| unsafe {
+        let at = (0..nw_snapshot_detail_field_count(snapshot))
+            .find(|&index| nw_snapshot_detail_field_role(snapshot, index) == NwFieldRole::Passkey)
+            .expect("the passkey is one of the login's fields");
+        assert_eq!(
+            string(nw_snapshot_detail_field_value(snapshot, at)).unwrap(),
+            "1772600767"
+        );
+        assert_eq!(
+            nw_snapshot_detail_field_kind(snapshot, at),
+            NwValueKind::Moment
+        );
+        assert!(!nw_snapshot_detail_field_concealed(snapshot, at));
+        assert!(!nw_snapshot_detail_field_copies(snapshot, at));
+    });
+    unsafe { nw_app_edit_selected(app) };
+    let at = shell.last_field(NwFieldRole::Passkey);
+    shell.draft(|draft| unsafe {
+        assert_eq!(
+            string(nw_draft_field_value(draft, at)).unwrap(),
+            "example.com"
+        );
+        assert_eq!(nw_draft_field_control(draft, at), NwControl::Shown);
+        assert!(nw_draft_field_fixed(draft, at));
+        assert!(nw_draft_field_can_remove(draft, at));
+    });
+    assert!(!shell.read(|snapshot| unsafe { nw_snapshot_draft_changed(snapshot) }));
+    unsafe {
+        // What is shown cannot be typed over.
+        nw_app_draft_set_value(app, at, c("evil.example").as_ptr());
+        nw_app_draft_remove_field(app, at);
+    }
+    assert!(!shell.draft_roles().contains(&NwFieldRole::Passkey));
+    assert!(shell.read(|snapshot| unsafe { nw_snapshot_draft_changed(snapshot) }));
+    unsafe { nw_app_cancel_edit(app) };
+
+    // Locked, nothing signs, and the system is told nothing new.
+    unsafe { nw_app_lock(app) };
+    let (refused, problem) = sign(&com, 1, None);
+    assert!(refused.is_null());
+    assert_eq!(problem, NwProblem::Locked);
+    unsafe {
+        assert!(nw_filler_passkeys(filler, com.as_ptr(), ptr::null()).is_null());
+        assert!(nw_filler_passkey_homes(filler, com.as_ptr(), ptr::null()).is_null());
+        assert!(nw_app_passkey_identities(app).is_null());
+        nw_filler_free(filler);
+    }
+}
+
+#[test]
+fn passkeys_are_answered_with_nulls_where_there_is_nothing_to_ask() {
+    unsafe {
+        assert!(nw_app_passkey_identities(ptr::null()).is_null());
+        assert_eq!(nw_passkey_identities_count(ptr::null()), 0);
+        assert!(nw_passkey_identities_id(ptr::null(), 0).is_null());
+        assert!(nw_passkey_identities_rp_id(ptr::null(), 0).is_null());
+        assert!(nw_passkey_identities_user_name(ptr::null(), 0).is_null());
+        let mut length = 7;
+        assert!(nw_passkey_identities_credential_id(ptr::null(), 0, &mut length).is_null());
+        assert_eq!(length, 0);
+        assert!(nw_passkey_identities_user_handle(ptr::null(), 0, ptr::null_mut()).is_null());
+        nw_passkey_identities_free(ptr::null_mut());
+
+        nw_passkey_ids_add(ptr::null_mut(), ptr::null(), 0);
+        nw_passkey_ids_free(ptr::null_mut());
+        assert!(nw_filler_passkeys(ptr::null(), ptr::null(), ptr::null()).is_null());
+        assert_eq!(nw_passkey_candidates_count(ptr::null()), 0);
+        assert!(nw_passkey_candidates_id(ptr::null(), 0).is_null());
+        assert!(nw_passkey_candidates_name(ptr::null(), 0).is_null());
+        assert!(nw_passkey_candidates_user_name(ptr::null(), 0).is_null());
+        assert!(nw_passkey_candidates_credential_id(ptr::null(), 0, &mut length).is_null());
+        assert!(!nw_passkey_candidates_reprompt(ptr::null(), 0));
+        nw_passkey_candidates_free(ptr::null_mut());
+
+        let mut problem = NwProblem::None;
+        let refused = nw_filler_passkey_assert(
+            ptr::null(),
+            ptr::null(),
+            ptr::null(),
+            0,
+            ptr::null(),
+            0,
+            ptr::null(),
+            &mut problem,
+        );
+        assert!(refused.is_null());
+        assert_eq!(problem, NwProblem::InvalidInput);
+        assert!(nw_passkey_assertion_item(ptr::null()).is_null());
+        length = 7;
+        assert!(nw_passkey_assertion_credential_id(ptr::null(), &mut length).is_null());
+        assert_eq!(length, 0);
+        assert!(nw_passkey_assertion_authenticator_data(ptr::null(), &mut length).is_null());
+        assert!(nw_passkey_assertion_signature(ptr::null(), &mut length).is_null());
+        assert!(nw_passkey_assertion_user_handle(ptr::null(), ptr::null_mut()).is_null());
+        nw_passkey_assertion_free(ptr::null_mut());
+
+        assert!(nw_filler_passkey_homes(ptr::null(), ptr::null(), ptr::null()).is_null());
+        assert!(nw_new_passkey(ptr::null(), ptr::null(), ptr::null(), 0, ptr::null(), 0).is_null());
+        nw_new_passkey_name(ptr::null_mut(), ptr::null(), ptr::null());
+        nw_new_passkey_accept(ptr::null_mut(), -7);
+        nw_new_passkey_exclude(ptr::null_mut(), ptr::null(), 0);
+        nw_new_passkey_free(ptr::null_mut());
+        problem = NwProblem::None;
+        let refused = nw_filler_passkey_create(
+            ptr::null(),
+            ptr::null(),
+            ptr::null(),
+            ptr::null(),
+            &mut problem,
+        );
+        assert!(refused.is_null());
+        assert_eq!(problem, NwProblem::InvalidInput);
+        assert!(nw_passkey_created_item(ptr::null()).is_null());
+        assert!(nw_passkey_created_credential_id(ptr::null(), &mut length).is_null());
+        assert!(nw_passkey_created_attestation_object(ptr::null(), &mut length).is_null());
+        nw_passkey_created_free(ptr::null_mut());
+    }
+}
+
 /// Exercises the auto-type workflow through the C ABI: triggering on a target window, choosing a
 /// login, verifying reprompts, remembering a window title, and fetching fields to type.
 #[test]

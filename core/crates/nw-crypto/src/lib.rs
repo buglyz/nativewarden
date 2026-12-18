@@ -1,10 +1,10 @@
 //! Client-side Bitwarden cryptography: key derivation from the master password, vault
-//! encryption and decryption, Sends, and SSH keys.
+//! encryption and decryption, Sends, SSH keys, and the keys of passkeys.
 //!
 //! # Scope
 //!
 //! This crate does not implement cryptographic primitives. AES, HMAC, PBKDF2, Argon2, HKDF,
-//! RSA, AES-GCM, and XChaCha20-Poly1305 all come from the RustCrypto crates — the same
+//! RSA, ECDSA, AES-GCM, and XChaCha20-Poly1305 all come from the RustCrypto crates — the same
 //! libraries Bitwarden's official Rust SDK uses. This crate provides the protocol layer on
 //! top: key hierarchy, wire serialization, and authentication checks.
 //!
@@ -70,6 +70,7 @@ mod error;
 mod format;
 mod kdf;
 mod local;
+pub mod passkey;
 mod send;
 pub mod ssh;
 mod symmetric;

@@ -419,6 +419,8 @@ mod tests {
             has_password: true,
             has_code: false,
             reprompt: false,
+            holds_passkey: false,
+            passkeys: Vec::new(),
         };
         (summary, facts)
     }

@@ -9,6 +9,7 @@ mod changes;
 mod items;
 mod lock;
 mod login;
+mod passkeys;
 mod sends;
 mod ssh;
 mod sync;

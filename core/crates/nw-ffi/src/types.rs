@@ -682,6 +682,11 @@ pub enum NwFieldRole {
     /// User-defined custom field linked to a built-in item field. Its value is the Bitwarden
     /// linked-field ID; map it with `nw_linked_field_role`.
     CustomLinked = 44,
+    /// The login's passkey. When viewing, its value is when the passkey was created (Unix epoch
+    /// seconds, `NW_VALUE_KIND_MOMENT`); in the editor it is the website the passkey signs in
+    /// to, shown read-only, and the field can only be removed. The passkey's private key is in
+    /// neither.
+    Passkey = 45,
 }
 
 /// UI command whose availability and visibility are controlled by `nw_snapshot_can` and

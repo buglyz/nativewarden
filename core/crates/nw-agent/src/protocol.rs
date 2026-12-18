@@ -9,9 +9,11 @@
 
 use nw_core::{
     CalledBy, Change, Error, ErrorCode, FieldSelector, FillCandidate, FillCredential, FillTarget,
-    FillWanted, HeldField, Item, ItemQuery, ItemSummary, LoginRequest, NewItem, NewSend, PageField,
-    PageFill, PageLogins, SavedAttachment, SendChange, SendView, Settings, SshAgentStatus, SshAsk,
-    Status, TwoFactorProvider,
+    FillWanted, HeldField, Item, ItemQuery, ItemSummary, LoginRequest, NewItem, NewPasskey,
+    NewSend, PageAssertion, PageField, PageFill, PageLogins, PagePasskeyCreate, PagePasskeyGet,
+    PageRegistration, PasskeyAsked, PasskeyAssertion, PasskeyCandidate, PasskeyCreated,
+    SavedAttachment, SendChange, SendView, Settings, SshAgentStatus, SshAsk, Status,
+    TwoFactorProvider,
 };
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -187,6 +189,83 @@ pub enum Request {
         #[serde(default)]
         wanted: Option<FillWanted>,
     },
+    /// Query the passkeys that can answer a sign-in request for a relying party. Returns
+    /// [`Reply::Passkeys`]. See `Core::passkey_candidates`.
+    Passkeys {
+        /// Relying party ID.
+        rp_id: String,
+        /// Credential IDs (base64url) the request allows; empty asks for any that need no
+        /// naming.
+        #[serde(default)]
+        allowed: Vec<String>,
+    },
+    /// Sign in with a passkey. Returns [`Reply::Assertion`]. See `Core::passkey_assert`.
+    PasskeyAssert {
+        /// The request, as the system's WebAuthn client made it.
+        asked: PasskeyAsked,
+        /// Master password for items with master password reprompt enabled.
+        #[serde(default)]
+        password: Option<Zeroizing<String>>,
+    },
+    /// Query the logins a new passkey could be kept in. Returns [`Reply::Candidates`]. See
+    /// `Core::passkey_homes`.
+    PasskeyHomes {
+        /// Relying party ID the passkey is for.
+        rp_id: String,
+        /// Optional search query.
+        #[serde(default)]
+        search: String,
+    },
+    /// Create a passkey and save it. Returns [`Reply::PasskeyCreated`]. See
+    /// `Core::passkey_create`.
+    PasskeyCreate {
+        /// The request, as the system's WebAuthn client made it, and where to keep the passkey.
+        new: NewPasskey,
+        /// Master password for a login with master password reprompt enabled.
+        #[serde(default)]
+        password: Option<Zeroizing<String>>,
+    },
+    /// Query the passkeys that can answer a page's sign-in request, for the browser extension
+    /// (requires browser integration enabled). Returns [`Reply::Passkeys`]. See
+    /// `Core::browser_passkeys`.
+    BrowserPasskeys {
+        /// Current page URL.
+        page: String,
+        /// What the page asked of `navigator.credentials.get`.
+        asked: PagePasskeyGet,
+    },
+    /// Sign in to a page with the passkey the user chose. Returns [`Reply::PageAssertion`].
+    /// See `Core::browser_passkey_get`.
+    BrowserPasskeyGet {
+        /// Current page URL.
+        page: String,
+        /// What the page asked of `navigator.credentials.get`.
+        asked: PagePasskeyGet,
+        /// Credential ID (base64url) of the chosen passkey.
+        credential_id: String,
+    },
+    /// Query the logins a passkey that a page asks to create could be kept in. Returns
+    /// [`Reply::PageLogins`]. See `Core::browser_passkey_homes`.
+    BrowserPasskeyHomes {
+        /// Current page URL.
+        page: String,
+        /// What the page asked of `navigator.credentials.create`.
+        asked: PagePasskeyCreate,
+        /// Optional search query.
+        #[serde(default)]
+        search: String,
+    },
+    /// Create the passkey a page asked for and save it. Returns [`Reply::PageRegistration`].
+    /// See `Core::browser_passkey_create`.
+    BrowserPasskeyCreate {
+        /// Current page URL.
+        page: String,
+        /// What the page asked of `navigator.credentials.create`.
+        asked: PagePasskeyCreate,
+        /// Item ID of the login to keep the passkey in, or `None` for a new login.
+        #[serde(default)]
+        home: Option<String>,
+    },
     /// Query matching logins for the browser extension (requires browser integration enabled).
     /// Returns [`Reply::PageLogins`]. See `Core::browser_logins`.
     BrowserLogins {
@@ -263,6 +342,10 @@ impl Request {
                 | Request::AskDeviceUnlock
                 | Request::FillCandidates { .. }
                 | Request::FillCredential { .. }
+                | Request::Passkeys { .. }
+                | Request::PasskeyAssert { .. }
+                | Request::PasskeyHomes { .. }
+                | Request::PasskeyCreate { .. }
         )
     }
 
@@ -271,8 +354,20 @@ impl Request {
     ///
     /// `AskDeviceUnlock` triggers a system biometric prompt in the host app's name, so it is
     /// only accepted on the AutoFill socket where the host can verify the peer's identity.
+    ///
+    /// Signing in with a passkey and creating one are asked there by the system's own WebAuthn
+    /// client, which has checked which website is asking. On the main socket a passkey is used
+    /// only through the browser requests, where the core makes that check itself and browser
+    /// integration has to be turned on.
     pub fn is_for_filling_only(&self) -> bool {
-        matches!(self, Request::AskDeviceUnlock)
+        matches!(
+            self,
+            Request::AskDeviceUnlock
+                | Request::Passkeys { .. }
+                | Request::PasskeyAssert { .. }
+                | Request::PasskeyHomes { .. }
+                | Request::PasskeyCreate { .. }
+        )
     }
 }
 
@@ -306,6 +401,16 @@ pub enum Reply {
     Candidates(Vec<FillCandidate>),
     /// Decrypted AutoFill credential.
     Credential(FillCredential),
+    /// Passkeys that can answer a sign-in request.
+    Passkeys(Vec<PasskeyCandidate>),
+    /// A passkey's answer to a sign-in request.
+    Assertion(PasskeyAssertion),
+    /// A newly created passkey.
+    PasskeyCreated(PasskeyCreated),
+    /// A passkey's answer to a page's sign-in request, with the client data it signed.
+    PageAssertion(PageAssertion),
+    /// A newly created passkey for a page, with the client data it was made for.
+    PageRegistration(PageRegistration),
     /// Matching logins for a browser page and optional immediate auto-fill ID.
     PageLogins(PageLogins),
     /// Per-field fill instructions for a browser page.
@@ -371,6 +476,16 @@ takers! {
     candidates => Candidates(Vec<FillCandidate>),
     /// Extracts [`Reply::Credential`].
     credential => Credential(FillCredential),
+    /// Extracts [`Reply::Passkeys`].
+    passkeys => Passkeys(Vec<PasskeyCandidate>),
+    /// Extracts [`Reply::Assertion`].
+    assertion => Assertion(PasskeyAssertion),
+    /// Extracts [`Reply::PasskeyCreated`].
+    passkey_created => PasskeyCreated(PasskeyCreated),
+    /// Extracts [`Reply::PageAssertion`].
+    page_assertion => PageAssertion(PageAssertion),
+    /// Extracts [`Reply::PageRegistration`].
+    page_registration => PageRegistration(PageRegistration),
     /// Extracts [`Reply::PageLogins`].
     page_logins => PageLogins(PageLogins),
     /// Extracts [`Reply::PageFills`].

@@ -1,0 +1,137 @@
+{
+  "about": "Logins for the vault of v1-pbkdf2-password.json, two of them with a passkey, for tests of signing in with one. Each passkey's public key (a SubjectPublicKeyInfo document in base64url) is kept beside it, to check its signatures against. The passkeys guard nothing.",
+  "encrypted": [
+    {
+      "encryptedFor": "user",
+      "favorite": false,
+      "fields": [],
+      "folderId": null,
+      "id": "a55e0000-0000-4000-8000-0000000000a1",
+      "key": "2.pWBDi80r84yIiMHDtiRpGQ==|Ut02dUZ/EwpfVnA1LUhnkwb8wky445vR1jO3wV8LPz36XXlrFDTcTeUAzpL6NA1kBlY8DkrHh/3S7XJ4nERXKSwWWT9CQzlaDzTYf6lLQ7Y=|wo1G1uDxcWD4xbmjm8kdEwSyXR9J6H4vJJzI2ZKWe+g=",
+      "login": {
+        "fido2Credentials": [
+          {
+            "counter": "2.t+Ru/VUugcm2udzQtVt20w==|BMaogskDBSFpEGQijl+n0g==|yOKa4VddCEYg3hKYVfsairQ6TjaXk7jEvLh9wmXcQus=",
+            "creationDate": "2026-03-04T05:06:07.000Z",
+            "credentialId": "2.xpisPTGpV5UT1yP3WblOAA==|EB4K6suNwOMKCOfmh0mNt9RuIXv1kG7zcFVsOY3ug8ZbXvJDtnTBUFar8qlmN9d3|MAzxq+rXTWBwSHhWj7+R8inM+NfRXvythrSfsqrUHhg=",
+            "discoverable": "2.+/hOP75zXbbjgrmVK+vnew==|Jc45C+m6TxwU4XHzhPpTlg==|jj9QrvK2yc69XnfyGIcYiMIs8bxxMpyV29D6Dq7pQ+w=",
+            "keyAlgorithm": "2.gKB3Jn7Izg6tOQ1sv4wzIQ==|iKM/D6SSKEU7I4seEFw+9g==|mMEPaLxfLKIBSSzmzuiR46oqC66I5FoFwoJNdB3882w=",
+            "keyCurve": "2.u7czasWfMHtwyLlQYXB82Q==|k9+ZealNgL69Fh0+QtdTtA==|PXuPxNpIijnAjKVEdVZOP6VJaem+5O6XN+KbBGz+mBY=",
+            "keyType": "2.DDBSsS/CRIzZd9G70bjtiQ==|w8RIZ4gYOxJcfxzM6h2cwA==|gG2fqklk2gRB1ZE8d56H3SoJh7P5BQCwk6Oe8ds+5Uw=",
+            "keyValue": "2.1pSJFNtGK+joUO5XTiy0DA==|Qsi1nUfW9XoV1/y/7GMBXK8DxArSR+Q1K3FESO5OLlaL76K8gfmw+6gNQrQDlQRcUL1dcTjqTRZXtsSFQbn4bwfoeZOTKQTiF2NuhoUNOd/wznGPip8+sdFOAAiQyl8jBtzrHq4VF++kOMW3W1oLNHWSsf3bqA+DDG+8x44guzL49sKBPHpovUN7s4MPpLvgG3+fHZBDKPjeUEi+cARmG9awvUZmXON+8wADeiIVUaNUqoO9VXC/ZWvbxALp3QbT|duJiCytgevOdi2NXBqN4WSvmtbZmxkpUpb5ef+civR0=",
+            "rpId": "2.z6z82v7y1FvcaLJJYu8j/Q==|TMTz9iA9iAaMFs9og/1tpE2OUr4tc0HuQtawa4kGb2s=|LssCcff3tqp0jl830TIRCE35YYSplE/PPydfHk+oReg=",
+            "rpName": null,
+            "userDisplayName": null,
+            "userHandle": "2.D7A7PU4ZB3Fghdium57kWQ==|oy5kV5uQeKkKsUlQiq3fgA==|hshl3Zx9tenIUKxcLWqa8gqIwSn8uEMT2lmrSrqw/js=",
+            "userName": "2.X8IQVMnX+3A2w2cZ8OE21g==|W29ZTkm1E0QBcTTPhx5smiUWEfV7BthJvFxnlJEaemw=|DCaSHwp1gPiAmCEP4kUOrjEBE6XVJbQ8RO2nC9ZGVKQ="
+          }
+        ],
+        "password": "2.r2/otYnVm8YUhSyEQXoY+A==|fNqz22WO9o+r8PyEGf/xww==|mv3vY0yW4ux/O+82zs8eHHFKJopERnYspPSjfvabQ3o=",
+        "totp": null,
+        "uris": [
+          {
+            "match": null,
+            "uri": "2.OqXrXwAsvaji4Cm+iDzzlA==|a181luxC6MaIITN0BSIcnoFW+nfhVcgcVpbKFTts+jw=|I4KJFx6YCn+jWC+DEwY8ebaXCzPYSOp/djrzbCmKYfk=",
+            "uriChecksum": "2.9/+IAwl7an0Ho8nbaZw4fA==|+ZkAJ5pPWGUSqPmkHCKSXNrvD5I3EDyQ00/m59x+EbfbHktuXi9ejgfGNL9gZZxo|g7vCTc3N5eEOzzDxSczkKpXP+ZOZ67QaWBG9XJUr+u4="
+          }
+        ],
+        "username": "2.4sCGkj+2/zi7IEnQRcnajQ==|jWMsA6xldf8Tmn9T4F1vwQ==|+bY/hwoFraZKXjiFylqOwOIgGwnQUxHH+X/WtAjpKas="
+      },
+      "name": "2.T2TJkAQgxVUS4UzdOAzrBA==|LgPBINdRJY07jInmru/gKA==|PYljoOoUm630ha2u/DOdNJqjJsvmwy4xuG0Imc0//tQ=",
+      "notes": null,
+      "organizationId": null,
+      "reprompt": 0,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "type": 1
+    },
+    {
+      "encryptedFor": "user",
+      "favorite": false,
+      "fields": [],
+      "folderId": null,
+      "id": "a55e0000-0000-4000-8000-0000000000a2",
+      "key": "2.qe1x4U0J7LBKQYE7bV3WOg==|f2yPT87E3+j8/DZUAJk+KMbFu7isiwNjyvCgJwITdFHYW5WPpUno+Vtqpeiypl+XIgwZ9JY1EwYIgyfhodRB5CL4gHNgB57AvgL6bnqGQZ8=|E1VziXv8zSaH/oOn4lzWEBnH7AmCfgZ9TYK+bNrFf38=",
+      "login": {
+        "fido2Credentials": [
+          {
+            "counter": "2.1vs7cdR7jXYfAeSDU0nKBg==|wyUQzUdMTJon9dTgBgoAww==|f1RoHzSryRPZDSU2+abn/uRJXsRJnX/RnQFsPI5Cncc=",
+            "creationDate": "2026-03-04T05:06:07.000Z",
+            "credentialId": "2.d8Fk9l20aFodciMvfSJN1A==|77P9tAxbWuIKBQIo0LWJKhpfmzQqbRAahRUpq+H5ZjRGlUgUYaoDM+rjEo1pXnZF|bIktQ/Fzsxm4ZEbAwM6r7E/mWKUkVW9C9nZO9djFY3E=",
+            "discoverable": "2.KyF0h2dUUV+a2BhUkKMtmQ==|ubD+GRpFR++px8aIOP/uTg==|3jVBptAOfjQgOGh4UumTBkbMTyE+CIO2zHeDwJJR3mA=",
+            "keyAlgorithm": "2.YhaVVsAhc3sAMjkhFX320g==|g1VJDE4ck3ZdgTvcOAf1Tw==|i0bZf3iE4kXAC6pfVExBZwaQoRwioyM4gHe4XHXnzQc=",
+            "keyCurve": "2.Ri0BNiRHnkVPQ21JERe3JA==|f6PGAhFA0/RX/b5lWGpBEw==|bSU7WBShLs4yt+mOHj43AhrGcYHEDjZO5ZcjKcPEndw=",
+            "keyType": "2.sLmyR2IcP4y/WGnT+Azr9w==|+5YOK/7Q9bBLFVAPjf4IWw==|gyM6qfJVXhFgDQCnld8ZVy0ijGZD48Xrw4bGQv38xv0=",
+            "keyValue": "2.3xmrWBsAuEvPslLAGskaAQ==|Q7GlW4FxGXVBIyvbqeWdOud+17nINHCWWsfV/kvvcXwJlQxbxCn1sxptmg+lIeNgL10lI/G8B7gPVdqxXx7Ryl5KF6i0Z/7uuC9GWN8AHXX/YvZ9Pg5XJhZtRtPxAGvdA30upbMJUGqG4yJ9ljt1E+YmhuqICjji4KPyjTONrmKzLfouzMBHB58YLfYyBghw8qTgxdQ9iIEebytSa/76jpmcwR6kab5xDZQQKFoPYkajYGG7U7cDe10cheyKhVbw|Gn3Zwhu3TtjS+z0bjfXf2Eexd94/pAWfkiWWSMS9sgs=",
+            "rpId": "2.+qUK4UaSl35MBqFADbIqbQ==|SNtV4nrQHphUWKkV0G+vNCXEwr2Mkc1zYkWjxFd9utY=|CoV7uxayjc0Gts8ZepTj8SSwrGn5YbhA2x0Cx4cJ9Ak=",
+            "rpName": null,
+            "userDisplayName": null,
+            "userHandle": "2.45UYJBirryjx9yla7Fkr3A==|AaMIvAa7ryN45HNNKbxwEA==|3YBjnxx2pNIdgxcZW54H3aCX6mX1GkZdeWo8zD8loAs=",
+            "userName": "2.rDdLVlRfoagHpIy1OA0mnQ==|/PtNLYMhAKUUXnZMVbr62QCe+ZdqM/GrvRyJEaYpZOE=|IvlyNGPm2/AtcIy5t+bTPwHAVaVGA90szVCO/bw12I4="
+          }
+        ],
+        "password": "2.lCWauvLtcxFs0/Ix1rk27A==|pD5jN/UF3hNVh4OmayDFMA==|hDGy8/egY/Qb3ahq7WuEfFZh7qMm8ixfLgJSx9JJ5UY=",
+        "totp": null,
+        "uris": [
+          {
+            "match": null,
+            "uri": "2.QuETOhZSYB3/8siQZqBnHQ==|IL4JidepPsgX8u4ZOB+WHr9YacdJsMtL8TXQYGRW37H6f6YIP/JeSkRMgf0ShGfE|rNvJZ8FiADpU6oALld2HzVEN45hR43rjt0lBKpi/Fyo=",
+            "uriChecksum": "2.0J6SAabbi78U4qD4uHU2mQ==|IP1BOl3j3oyY/FYsdJy4IX1RcnWc5iUHUnO3FihpklAQTAMnLcqSl8DGwH0n+B4C|7QoQfanhlYp6EYWKAVAK08kX56NshW6UIZv5chXfiHc="
+          }
+        ],
+        "username": "2.PbgheC5nnMCPC4eylwybrQ==|MQHGaHggc4knNxLZXkDrOQ==|GxH6Rdqnum57oD0hfHoDz7WHnaXoWSrCF9/m9oNRHMg="
+      },
+      "name": "2.Xod4mrPbKGaiUPz7CF9I+Q==|q/ve5NYIh8ZIMjCe65B3xQ==|AojRy0Yg8lFaI1+sg/vqz2w4UQyPebB+RLuWm6uIOgo=",
+      "notes": null,
+      "organizationId": null,
+      "reprompt": 1,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "type": 1
+    },
+    {
+      "encryptedFor": "user",
+      "favorite": false,
+      "fields": [],
+      "folderId": null,
+      "id": "a55e0000-0000-4000-8000-0000000000a3",
+      "key": "2.fQhUpIvcfE9EFmBYotdrbQ==|k6sNvtZMR1Kwldyv6xKsxJxKs/V3C/2cqxMeU4mfzn+vrMJFnTKPWKMXVO1Z1zkRNhfzcEIAv3RgW3D0g/GWXA+4AFMBeX6OEpKeYDq5MjI=|ngXMu1wl3VhGtODsWvy6t7QUUhECy702Y+lPuFYEwOc=",
+      "login": {
+        "password": "2.IGx39zRvv1oedeUr9weGGA==|weMbbZWQAMz4dmCPWBf/Hg==|Bv7kS66tp3nFmBakpyiDQtN1RhvON8O96we063STxOY=",
+        "totp": null,
+        "uris": [
+          {
+            "match": null,
+            "uri": "2.rUqtcs0Wxu08+byTBGCQKQ==|aIXiVrC7nTpNSvmyWKg/0IW+a78pQw6sc+FKeVE2ArU=|AlEu636XdJTVxdIFH+ZB0cbEzhDg8zx/UxgEfvXY9pY=",
+            "uriChecksum": "2.firVJDeTT/mEv1ugD5FrbA==|sGTB40xNV/6VrXaJPc8ikJBUiXuFJsinPe7HsbM8QgV+7doXDjGSXGRtTbkH+E7F|9hfjVH5lZBk4IpWZcKjr9lttqWQ194WtlkDbuHToWog="
+          }
+        ],
+        "username": "2.BMVBeVzqt5f4YXQanOx/kg==|fw3GgI75NaMpca48ehnqdQ==|wYWKPqDeb22f1iMzgn9srD76i6KKk7k3ghLq+epIOJI="
+      },
+      "name": "2.9jdBljZkY0uqoabNSDIvWA==|GIVHwhUrsPStpYUiVlIElg==|JwZNde46tD+MD+7Uy63QDW2eox/0y/rkELoNjIsefGM=",
+      "notes": null,
+      "organizationId": null,
+      "reprompt": 0,
+      "revisionDate": "2026-01-02T03:04:05.000Z",
+      "type": 1
+    }
+  ],
+  "passkeys": [
+    {
+      "credential_id": "oaGhoaGhoaGhoaGhoaGhoQ",
+      "id": "a55e0000-0000-4000-8000-0000000000a1",
+      "name": "Passkey",
+      "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERgwj0M9HpHOcF_T7Q0rKt7BaBCI3Fivza_gn9fND7dHGSXqzKRAWWOB_X5KeKxDNYU96lAMfRf35DmzlsxC8gg",
+      "rp_id": "passkeys.example",
+      "user_handle": "dXNlci1wYXQ",
+      "user_name": "pat@passkeys.example"
+    },
+    {
+      "credential_id": "oqKioqKioqKioqKioqKiog",
+      "id": "a55e0000-0000-4000-8000-0000000000a2",
+      "name": "Passkey Guarded",
+      "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERrS5VKNpLMuI6xnM_PyuxgJ8_scp_QMSc5Noz-exHdpbraoHdk4ZeQwkdUsZWlUnKMaJCCCXFW33Z_JoggpooA",
+      "rp_id": "guarded-passkeys.example",
+      "user_handle": "dXNlci1ndWFyZA",
+      "user_name": "guard@guarded-passkeys.example"
+    }
+  ]
+}

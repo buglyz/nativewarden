@@ -10,8 +10,13 @@
 //!   output (for UI test suites like macOS that don't generate TOTP codes themselves).
 //! - `--guarded`: adds a `"Sealed"` login with master password reprompt enabled and one
 //!   previous password in its history.
+//! - `--passkey`: adds a `"Passkey"` login that holds a passkey for `passkeys.example`, stored
+//!   as the official clients store one.
 
-use nw_testkit::{LoginSpec, TestAccount, TestKdf};
+use nw_testkit::{
+    LoginSpec, TestAccount, TestKdf,
+    passkey::{ForeignPasskey, base64url},
+};
 use serde_json::json;
 
 #[tokio::main(flavor = "current_thread")]
@@ -60,6 +65,32 @@ async fn main() {
                 past_passwords: &["under wraps"],
                 ..LoginSpec::default()
             })
+            .await;
+    }
+
+    if std::env::args().any(|argument| argument == "--passkey") {
+        account
+            .create_item(json!({
+                "type": 1, "name": "Passkey", "favorite": false, "reprompt": 0,
+                "login": {
+                    "username": "someone@passkeys.example",
+                    "password": "a password beside the passkey",
+                    "uris": [{ "uri": "https://passkeys.example" }],
+                    "fido2Credentials": [{
+                        "credentialId": "a55e0000-0000-4000-8000-0000000000c1",
+                        "keyType": "public-key",
+                        "keyAlgorithm": "ECDSA",
+                        "keyCurve": "P-256",
+                        "keyValue": ForeignPasskey::generate().stored(),
+                        "rpId": "passkeys.example",
+                        "rpName": "Passkeys Example",
+                        "userHandle": base64url(b"user-1"),
+                        "userName": "someone@passkeys.example",
+                        "counter": "0",
+                        "discoverable": "true",
+                    }],
+                },
+            }))
             .await;
     }
 

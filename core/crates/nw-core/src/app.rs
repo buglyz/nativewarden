@@ -1290,6 +1290,7 @@ mod tests {
                     "https://gist.github.com".into(),
                 ],
                 uri_matches: vec![UriMatch::Default, UriMatch::Host],
+                passkeys: Vec::new(),
             }),
             card: None,
             identity: None,
