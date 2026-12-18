@@ -289,6 +289,10 @@ enum Command {
         /// Remove a custom field by name
         #[arg(long = "remove-field", value_name = "NAME")]
         remove_fields: Vec<String>,
+        /// Remove the login's passkey (the website keeps its half, so signing in there with a
+        /// passkey stops working until you create a new one)
+        #[arg(long)]
+        remove_passkey: bool,
     },
     /// Move an item to the trash (or delete it permanently)
     Rm {
@@ -1045,6 +1049,7 @@ fn run(cli: Cli) -> Result<ExitCode, Problem> {
             fields,
             hidden_fields,
             remove_fields,
+            remove_passkey,
             values_stdin,
         } => {
             // Maps an optional new value and a clear flag into Some(Some(val)), Some(None), or None.
@@ -1092,6 +1097,9 @@ fn run(cli: Cli) -> Result<ExitCode, Problem> {
             }
             if ask_again || no_ask_again {
                 changes.push(Change::Reprompt(ask_again));
+            }
+            if remove_passkey {
+                changes.push(Change::RemovePasskey);
             }
             changes.extend(remove_uris.into_iter().map(Change::RemoveUri));
             changes.extend(add_uris.into_iter().map(Change::AddUri));

@@ -2,6 +2,8 @@
 
 NativeWarden signs in to websites and apps with the passkeys kept in your vault, and saves new ones there. A passkey lives in a login item exactly as Bitwarden's own clients store one, so a passkey made in NativeWarden works in Bitwarden's apps and the other way around.
 
+`nw get ITEM --json` lists a login's passkey and when it was created, and `nw edit ITEM --remove-passkey` removes it. Removing it does not tell the website, which goes on expecting it, so sign in another way first if it is your only one.
+
 ## What is stored
 
 A passkey is an entry in the login's `fido2Credentials`: a credential ID, the website it is for (its relying party ID), the account's identifier and names at that website, a signature counter, and a private key, each encrypted like any other field of the item. The private key is an ECDSA key on the P-256 curve as a PKCS#8 document, signing with SHA-256 (the WebAuthn algorithm ES256). That is the one kind of key Bitwarden's clients create, and the only kind NativeWarden creates or signs with; a passkey of any other kind is shown with its login and never offered.

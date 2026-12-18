@@ -25,6 +25,16 @@
 //! - `landed`: given a tab ID and whether the resulting page still shows a password field,
 //!   notifies the app whether a previously submitted login succeeded so it can prompt the user
 //!   to save or update it.
+//! - `passkeys`: given a page URL and what the page asked of `navigator.credentials.get`,
+//!   returns the passkeys that can answer it. An empty list means the vault has none for the
+//!   request, which the extension then leaves to the browser.
+//! - `passkey_get`: given the same and the credential ID of the passkey the user chose, returns
+//!   its signature and the client data the app wrote for the page.
+//! - `passkey_homes`: given a page URL and what the page asked of
+//!   `navigator.credentials.create`, returns the logins the new passkey could be kept in
+//!   (matching the page, or matching `search` anywhere in the vault).
+//! - `passkey_create`: given the same and the login the user chose (or none, for a new login),
+//!   creates the passkey, saves it, and returns what the page registers.
 //!
 //! All matching, fill decisions, and browser-integration policy live in `nw-core`; this module
 //! only translates native messaging frames to agent IPC requests. Protocol compatibility is
@@ -40,7 +50,10 @@ use nw_agent::{
     Client,
     protocol::{Failure, NotThat, Request},
 };
-use nw_core::{CalledBy, HeldField, PageField, PageFill, VaultState};
+use nw_core::{
+    CalledBy, HeldField, PageAssertion, PageField, PageFill, PagePasskeyCreate, PagePasskeyGet,
+    PageRegistration, PasskeyCandidate, VaultState,
+};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -59,6 +72,10 @@ const LONGEST_ANSWER: usize = 1024 * 1024;
 
 /// Maximum number of form fields accepted per request, bounding work on huge pages.
 const MOST_FIELDS: usize = 2000;
+
+/// Maximum number of credential IDs accepted in a passkey request. A website names the few
+/// passkeys of one account; this only bounds the work a page can ask for.
+const MOST_CREDENTIALS: usize = 512;
 
 /// Incoming request from the browser extension.
 #[derive(Deserialize)]
@@ -106,6 +123,29 @@ enum Asked {
         #[serde(default)]
         asks: bool,
     },
+    Passkeys {
+        page: String,
+        asked: PagePasskeyGet,
+    },
+    PasskeyGet {
+        page: String,
+        asked: PagePasskeyGet,
+        /// Credential ID (base64url) of the passkey the user chose.
+        credential_id: String,
+    },
+    PasskeyHomes {
+        page: String,
+        asked: PagePasskeyCreate,
+        #[serde(default)]
+        search: String,
+    },
+    PasskeyCreate {
+        page: String,
+        asked: PagePasskeyCreate,
+        /// Item ID of the login the user chose to keep the passkey in; absent for a new login.
+        #[serde(default)]
+        home: Option<String>,
+    },
 }
 
 /// Outgoing response to the browser extension, always including protocol version, app version,
@@ -136,6 +176,15 @@ struct Answer {
     /// Whether the agent is waiting for a `landed` follow-up after `typed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     waits: Option<bool>,
+    /// Passkeys that can answer the page's sign-in request (non-secret).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    passkeys: Option<Vec<PasskeyCandidate>>,
+    /// The chosen passkey's answer to the page's sign-in request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assertion: Option<PageAssertion>,
+    /// The passkey created for the page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    registration: Option<PageRegistration>,
     /// Error details when a request is refused while the vault is unlocked.
     #[serde(skip_serializing_if = "Option::is_none")]
     problem: Option<Refusal>,
@@ -180,6 +229,18 @@ struct Login {
     here: bool,
 }
 
+impl From<nw_core::PageLogin> for Login {
+    fn from(login: nw_core::PageLogin) -> Self {
+        Self {
+            id: login.id,
+            name: login.name,
+            username: login.username,
+            reprompt: login.reprompt,
+            here: login.here,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Refusal {
     code: nw_core::ErrorCode,
@@ -199,6 +260,9 @@ impl Answer {
             fills: None,
             opened: None,
             waits: None,
+            passkeys: None,
+            assertion: None,
+            registration: None,
             problem: None,
         }
     }
@@ -330,18 +394,7 @@ fn answer(message: Message) -> Answer {
             ) {
                 Ok(told) => Answer {
                     at_once: told.at_once,
-                    logins: Some(
-                        told.logins
-                            .into_iter()
-                            .map(|login| Login {
-                                id: login.id,
-                                name: login.name,
-                                username: login.username,
-                                reprompt: login.reprompt,
-                                here: login.here,
-                            })
-                            .collect(),
-                    ),
+                    logins: Some(told.logins.into_iter().map(Login::from).collect()),
                     ..Answer::of(State::Unlocked)
                 },
                 Err(answer) => *answer,
@@ -394,6 +447,82 @@ fn answer(message: Message) -> Answer {
                 reply.done()
             }) {
                 Ok(()) => Answer::of(State::Unlocked),
+                Err(answer) => *answer,
+            }
+        }
+        Asked::Passkeys { page, mut asked } => {
+            asked.allowed.truncate(MOST_CREDENTIALS);
+            match ask(
+                &mut client,
+                Request::BrowserPasskeys { page, asked },
+                |reply| reply.passkeys(),
+            ) {
+                Ok(passkeys) => Answer {
+                    passkeys: Some(passkeys),
+                    ..Answer::of(State::Unlocked)
+                },
+                Err(answer) => *answer,
+            }
+        }
+        Asked::PasskeyGet {
+            page,
+            mut asked,
+            credential_id,
+        } => {
+            asked.allowed.truncate(MOST_CREDENTIALS);
+            match ask(
+                &mut client,
+                Request::BrowserPasskeyGet {
+                    page,
+                    asked,
+                    credential_id,
+                },
+                |reply| reply.page_assertion(),
+            ) {
+                Ok(assertion) => Answer {
+                    assertion: Some(assertion),
+                    ..Answer::of(State::Unlocked)
+                },
+                Err(answer) => *answer,
+            }
+        }
+        Asked::PasskeyHomes {
+            page,
+            mut asked,
+            search,
+        } => {
+            asked.excluded.truncate(MOST_CREDENTIALS);
+            match ask(
+                &mut client,
+                Request::BrowserPasskeyHomes {
+                    page,
+                    asked,
+                    search,
+                },
+                |reply| reply.page_logins(),
+            ) {
+                Ok(told) => Answer {
+                    logins: Some(told.logins.into_iter().map(Login::from).collect()),
+                    ..Answer::of(State::Unlocked)
+                },
+                Err(answer) => *answer,
+            }
+        }
+        Asked::PasskeyCreate {
+            page,
+            mut asked,
+            home,
+        } => {
+            asked.excluded.truncate(MOST_CREDENTIALS);
+            match ask(
+                &mut client,
+                Request::BrowserPasskeyCreate { page, asked, home },
+                |reply| reply.page_registration(),
+            ) {
+                Ok(registration) => Answer {
+                    registration: Some(registration),
+                    ..Answer::of(State::Unlocked)
+                },
                 Err(answer) => *answer,
             }
         }

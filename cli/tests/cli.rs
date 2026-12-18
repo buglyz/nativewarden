@@ -4497,6 +4497,271 @@ fn a_browser_is_told_when_nothing_holds_the_vault_and_nothing_is_started_for_it(
 
 #[tokio::test]
 #[ignore = "needs NW_TEST_SERVER"]
+async fn a_browsers_extension_makes_a_passkey_and_signs_in_with_it_as_the_official_client_would() {
+    use nw_testkit::passkey::{
+        ForeignPasskey, base64url, from_base64url, passkey_signed, public_key_of_stored,
+        read_attestation,
+    };
+    use serde_json::json;
+
+    let account = TestAccount::register(&server(), TestKdf::Pbkdf2).await;
+    let official = Official::log_in(&account);
+    let profile = Profile::new();
+    profile.login(&account).ok();
+    let ask = |message: Value| -> Value {
+        let (run, mut answers) = as_a_browser(&profile, &[EXTENSION], &[message]);
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        assert_eq!(answers.len(), 1);
+        answers.remove(0)
+    };
+    let client_data_of = |answer: &Value| -> (Vec<u8>, Value) {
+        let bytes = from_base64url(answer["client_data"].as_str().unwrap());
+        let read = serde_json::from_slice(&bytes).expect("client data in JSON");
+        (bytes, read)
+    };
+    const PAGE: &str = "https://accounts.passkeys.example/signup?step=2";
+    let wanted = json!({
+        "rp_id": "passkeys.example",
+        "rp_name": "Passkeys",
+        "user_handle": base64url(b"user-1"),
+        "user_name": "me@passkeys.example",
+        "user_display_name": "Me",
+        "challenge": base64url(b"made here"),
+        "algorithms": [-7, -257],
+        "excluded": [],
+    });
+    let homes = json!({ "protocol": 1, "ask": "passkey_homes", "page": PAGE, "asked": wanted });
+    let create = json!({ "protocol": 1, "ask": "passkey_create", "page": PAGE, "asked": wanted });
+
+    // Nothing is answered while browser integration is off.
+    for message in [&homes, &create] {
+        let answered = ask(message.clone());
+        assert_eq!(answered["state"], "off");
+        assert!(answered.get("registration").is_none() && answered.get("logins").is_none());
+    }
+    profile.nw(&["browser", "on"]).ok();
+
+    // No login for the website yet, so the passkey goes into one made for it.
+    let answered = ask(homes.clone());
+    assert_eq!(answered["state"], "unlocked");
+    assert_eq!(answered["logins"], json!([]));
+    let answered = ask(create);
+    assert_eq!(answered["state"], "unlocked", "{answered}");
+    let registration = &answered["registration"];
+    let (_, client_data) = client_data_of(registration);
+    assert_eq!(
+        client_data,
+        json!({
+            "type": "webauthn.create",
+            "challenge": base64url(b"made here"),
+            "origin": "https://accounts.passkeys.example",
+            "crossOrigin": false,
+        })
+    );
+    assert_eq!(registration["algorithm"], -7);
+    let registered = read_attestation(&from_base64url(
+        registration["attestation_object"].as_str().unwrap(),
+    ));
+    assert_eq!(registered.format, "none");
+    assert_eq!(
+        registered.credential_id,
+        from_base64url(registration["credential_id"].as_str().unwrap())
+    );
+    assert_eq!(
+        registered.authenticator_data,
+        from_base64url(registration["authenticator_data"].as_str().unwrap())
+    );
+    assert!(
+        from_base64url(registration["public_key"].as_str().unwrap())
+            .ends_with(&registered.public_key)
+    );
+    // A second time, the website says the account has this passkey, and none is made.
+    let mut again = wanted.clone();
+    again["excluded"] = json!([registration["credential_id"]]);
+    for ask_again in ["passkey_homes", "passkey_create"] {
+        let answered =
+            ask(json!({ "protocol": 1, "ask": ask_again, "page": PAGE, "asked": again }));
+        assert_eq!(answered["problem"]["code"], "invalid_input", "{answered}");
+        assert!(answered.get("registration").is_none());
+    }
+
+    // `nw` shows the passkey with its login, and nothing of its key.
+    let shown = profile.nw(&["get", "Passkeys", "--json"]).ok();
+    assert!(!shown.stdout.to_lowercase().contains("key_value"));
+    assert!(!shown.stdout.contains("keyValue"));
+    let item = shown.json();
+    assert_eq!(item["login"]["username"], "me@passkeys.example");
+    assert_eq!(item["login"]["uris"], json!(["https://passkeys.example"]));
+    let passkey = &item["login"]["passkeys"][0];
+    assert_eq!(passkey["rp_id"], "passkeys.example");
+    assert_eq!(passkey["credential_id"], registration["credential_id"]);
+    assert_eq!(passkey["user_name"], "me@passkeys.example");
+    assert_eq!(passkey["discoverable"], true);
+
+    // Signing in on another page of the website: the passkey is offered and signs client data
+    // written for that page, which the website checks with the key it kept.
+    const LOGIN: &str = "https://www.passkeys.example/login";
+    let sign_in = json!({
+        "rp_id": "passkeys.example",
+        "challenge": base64url(b"signed here"),
+        "allowed": [],
+    });
+    let answered =
+        ask(json!({ "protocol": 1, "ask": "passkeys", "page": LOGIN, "asked": sign_in }));
+    let offered = answered["passkeys"].as_array().unwrap();
+    assert_eq!(offered.len(), 1, "{answered}");
+    assert_eq!(offered[0]["name"], "Passkeys");
+    assert_eq!(offered[0]["user_name"], "me@passkeys.example");
+    assert_eq!(offered[0]["credential_id"], registration["credential_id"]);
+    assert_eq!(offered[0]["reprompt"], false);
+    let get = |page: &str, credential_id: &Value| {
+        ask(json!({
+            "protocol": 1, "ask": "passkey_get", "page": page, "asked": sign_in,
+            "credential_id": credential_id,
+        }))
+    };
+    let answered = get(LOGIN, &registration["credential_id"]);
+    let assertion = &answered["assertion"];
+    let (signed_data, client_data) = client_data_of(assertion);
+    assert_eq!(
+        client_data,
+        json!({
+            "type": "webauthn.get",
+            "challenge": base64url(b"signed here"),
+            "origin": "https://www.passkeys.example",
+            "crossOrigin": false,
+        })
+    );
+    assert!(passkey_signed(
+        &registered.public_key,
+        &from_base64url(assertion["authenticator_data"].as_str().unwrap()),
+        &signed_data,
+        &from_base64url(assertion["signature"].as_str().unwrap()),
+    ));
+    assert_eq!(assertion["user_handle"], base64url(b"user-1"));
+    assert_eq!(assertion["credential_id"], registration["credential_id"]);
+    // A page of another website is told of no passkey and given no signature, whatever it
+    // says it is.
+    for elsewhere in [
+        "https://passkeys.example.evil.example/login",
+        "https://evil.example/",
+        "http://www.passkeys.example/login",
+    ] {
+        let answered =
+            ask(json!({ "protocol": 1, "ask": "passkeys", "page": elsewhere, "asked": sign_in }));
+        assert_eq!(answered["problem"]["code"], "invalid_input", "{elsewhere}");
+        assert!(answered.get("passkeys").is_none());
+        let answered = get(elsewhere, &registration["credential_id"]);
+        assert!(answered.get("assertion").is_none(), "{elsewhere}");
+    }
+    // A request this version does not know is answered as one from a newer extension.
+    let answered = ask(json!({ "protocol": 1, "ask": "passkey_something", "page": LOGIN }));
+    assert_eq!(answered["state"], "incompatible");
+
+    let Some(official) = official else {
+        return;
+    };
+    // The official client reads the passkey as one of its own: the same fields, the same
+    // encodings, and the private half of the very key the website was given.
+    let seen = official.item("Passkeys", false);
+    let kept = &seen["login"]["fido2Credentials"][0];
+    assert_eq!(kept["keyType"], "public-key");
+    assert_eq!(kept["keyAlgorithm"], "ECDSA");
+    assert_eq!(kept["keyCurve"], "P-256");
+    assert_eq!(kept["rpId"], "passkeys.example");
+    assert_eq!(kept["rpName"], "Passkeys");
+    assert_eq!(kept["userName"], "me@passkeys.example");
+    assert_eq!(kept["userDisplayName"], "Me");
+    assert_eq!(kept["userHandle"], base64url(b"user-1"));
+    assert_eq!(kept["counter"], "0");
+    assert_eq!(kept["discoverable"], "true");
+    assert!(
+        kept["creationDate"]
+            .as_str()
+            .is_some_and(|date| date.starts_with("20"))
+    );
+    let id = kept["credentialId"].as_str().unwrap();
+    assert_eq!(
+        id.replace('-', ""),
+        registered
+            .credential_id
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>(),
+        "the credential ID as a UUID"
+    );
+    assert_eq!(
+        public_key_of_stored(kept["keyValue"].as_str().unwrap()),
+        registered.public_key
+    );
+
+    // And a passkey the official client stores signs in here.
+    let foreign = ForeignPasskey::generate();
+    official.create(&json!({
+        "type": 1,
+        "name": "From the official client",
+        "login": {
+            "username": "official",
+            "uris": [{ "uri": "https://official.example", "match": null }],
+            "fido2Credentials": [{
+                "credentialId": "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c",
+                "keyType": "public-key",
+                "keyAlgorithm": "ECDSA",
+                "keyCurve": "P-256",
+                "keyValue": foreign.stored(),
+                "rpId": "official.example",
+                "userHandle": base64url(b"user-9"),
+                "userName": "official@official.example",
+                "counter": "0",
+                "rpName": "Official",
+                "userDisplayName": "Official",
+                "discoverable": "true",
+                "creationDate": "2026-01-02T03:04:05.000Z",
+            }],
+        },
+    }));
+    profile.nw(&["sync"]).ok();
+    let theirs = json!({ "challenge": base64url(b"theirs"), "allowed": [] });
+    const THEIR_PAGE: &str = "https://official.example/login";
+    let answered =
+        ask(json!({ "protocol": 1, "ask": "passkeys", "page": THEIR_PAGE, "asked": theirs }));
+    let offered = answered["passkeys"].as_array().unwrap();
+    assert_eq!(offered.len(), 1, "{answered}");
+    assert_eq!(offered[0]["name"], "From the official client");
+    assert_eq!(offered[0]["user_name"], "official@official.example");
+    let answered = ask(json!({
+        "protocol": 1, "ask": "passkey_get", "page": THEIR_PAGE, "asked": theirs,
+        "credential_id": offered[0]["credential_id"],
+    }));
+    let assertion = &answered["assertion"];
+    let (signed_data, _) = client_data_of(assertion);
+    assert!(
+        passkey_signed(
+            &foreign.public_key(),
+            &from_base64url(assertion["authenticator_data"].as_str().unwrap()),
+            &signed_data,
+            &from_base64url(assertion["signature"].as_str().unwrap()),
+        ),
+        "{answered}"
+    );
+    assert_eq!(assertion["user_handle"], base64url(b"user-9"));
+
+    // Removed here, the passkey is gone for the official client too, and the login is not.
+    profile.nw(&["edit", "Passkeys", "--remove-passkey"]).ok();
+    let seen = official.item("Passkeys", false);
+    assert!(
+        seen["login"]["fido2Credentials"]
+            .as_array()
+            .is_none_or(|passkeys| passkeys.is_empty()),
+        "{seen}"
+    );
+    assert_eq!(seen["login"]["username"], "me@passkeys.example");
+    let refused = profile.nw(&["edit", "Passkeys", "--remove-passkey"]);
+    assert_ne!(refused.code, 0);
+}
+
+#[tokio::test]
+#[ignore = "needs NW_TEST_SERVER"]
 async fn a_browsers_extension_is_given_the_logins_for_its_page_and_what_goes_into_it() {
     let account = account_with_github().await;
     let profile = Profile::new();
