@@ -407,11 +407,13 @@ fn null_arguments_are_answered_with_nulls_and_zeros() {
         nw_app_draft_set_folder(nothing, ptr::null());
         nw_app_draft_set_favorite(nothing, true);
         nw_app_draft_generate_password(nothing);
+        nw_app_draft_scan_totp(nothing, ptr::null());
         assert_eq!(nw_app_clear_clipboard_seconds(nothing), 0);
         assert!(nw_app_draft(nothing).is_null());
 
         let no_draft: *const NwDraft = ptr::null();
         nw_draft_free(ptr::null_mut());
+        assert!(!nw_draft_field_scans(no_draft, 0));
         assert_eq!(nw_draft_kind(no_draft), NwItemKind::Other);
         assert!(nw_draft_name(no_draft).is_null());
         assert!(nw_draft_folder(no_draft).is_null());
@@ -1861,8 +1863,16 @@ fn every_kind_of_item_and_the_places_they_are_in_through_the_c_abi() {
                 nw_draft_field_role(draft, index) == NwFieldRole::Uri
             );
         }
+        // Only the authenticator key is offered a scan of the screen for its QR code.
+        for index in 0..fields {
+            assert_eq!(
+                nw_draft_field_scans(draft, index),
+                nw_draft_field_role(draft, index) == NwFieldRole::Totp
+            );
+        }
         assert_eq!(nw_draft_field_makes(draft, 99), NwMakes::Nothing);
         assert!(!nw_draft_field_chooses_matching(draft, 99));
+        assert!(!nw_draft_field_scans(draft, 99));
     });
     shell.read(|snapshot| unsafe { assert!(nw_snapshot_draft_can_save(snapshot)) });
     unsafe { nw_app_save(app) };
@@ -3691,6 +3701,121 @@ fn owned(pointer: *mut c_char) -> Option<String> {
     // SAFETY: `pointer` is null or owned by the library and unused afterward.
     unsafe { nw_string_free(pointer) };
     text
+}
+
+/// An area of the screen as a shell captures it: white, `height` rows of pixels `stride` bytes
+/// apart, showing a QR code that says `text` if there is one. Each square of the code is three
+/// pixels wide.
+fn area(height: usize, stride: usize, text: Option<&str>) -> Vec<u8> {
+    let mut pixels = vec![0xFF; stride * height];
+    if let Some(text) = text {
+        let code = qrcode::QrCode::new(text).unwrap();
+        for y in 0..code.width() * 3 {
+            for x in 0..code.width() * 3 {
+                if code[(x / 3, y / 3)] == qrcode::Color::Dark {
+                    let at = (20 + y) * stride + (40 + x) * 4;
+                    pixels[at..at + 3].fill(0);
+                }
+            }
+        }
+    }
+    pixels
+}
+
+#[test]
+fn an_authenticator_key_is_scanned_from_a_picture_of_an_area_of_the_screen() {
+    const KEY: &str = "otpauth://totp/Example:octocat?secret=JBSWY3DPEHPK3PXP&issuer=Example";
+    let shell = Shell::open(false);
+    let app = shell.app;
+    let revision = || shell.read(|snapshot| unsafe { nw_snapshot_draft_revision(snapshot) });
+    let key = || {
+        let field = shell.last_field(NwFieldRole::Totp);
+        shell.draft(|draft| unsafe { string(nw_draft_field_value(draft, field)).unwrap() })
+    };
+    // Waits for a scan to say what was wrong, and returns it.
+    let complaint = |what: &str| {
+        shell.until(what, |snapshot| unsafe {
+            nw_snapshot_problem(snapshot) == NwProblem::InvalidInput
+        });
+        shell.read(|snapshot| unsafe { string(nw_snapshot_problem_detail(snapshot)).unwrap() })
+    };
+
+    // An area that shows the code, in rows that are padded, and one that shows nothing.
+    let (blank, shown) = (area(48, 256, None), area(160, 972, Some(KEY)));
+    let nothing = NwPicture {
+        pixels: blank.as_ptr(),
+        width: 64,
+        height: 48,
+        stride: 256,
+    };
+    let code = NwPicture {
+        pixels: shown.as_ptr(),
+        width: 240,
+        height: 160,
+        stride: 972,
+    };
+
+    unsafe { nw_app_new_item(app, NwItemKind::Login as u32) };
+    let opened_at = revision();
+    assert_eq!(key(), "");
+    unsafe { nw_app_draft_scan_totp(app, &code) };
+    shell.until("the scanned key", |snapshot| unsafe {
+        nw_snapshot_draft_revision(snapshot) == opened_at + 1
+    });
+    assert_eq!(key(), KEY);
+    shell.read(|snapshot| unsafe {
+        assert_eq!(nw_snapshot_problem(snapshot), NwProblem::None);
+        assert!(nw_snapshot_draft_changed(snapshot));
+    });
+
+    // An area with no code leaves the key alone and says so, as does an area that could not be
+    // captured, and a picture that is not one: without pixels, without a size, or with rows
+    // that overlap. Each scan first takes back what the one before it said.
+    let clear = c("");
+    let key_field = shell.last_field(NwFieldRole::Totp);
+    unsafe { nw_app_draft_set_value(app, key_field, clear.as_ptr()) };
+    unsafe { nw_app_draft_scan_totp(app, &nothing) };
+    assert!(
+        complaint("an area with no code").contains("no QR code was found in the selected area")
+    );
+    unsafe { nw_app_draft_scan_totp(app, ptr::null()) };
+    assert!(complaint("no picture").contains("no QR code was found"));
+    let broken = [
+        NwPicture {
+            pixels: ptr::null(),
+            ..code
+        },
+        NwPicture { width: 0, ..code },
+        NwPicture { height: 0, ..code },
+        NwPicture {
+            stride: 240 * 4 - 1,
+            ..code
+        },
+        NwPicture {
+            width: usize::MAX,
+            stride: usize::MAX,
+            ..code
+        },
+    ];
+    for picture in &broken {
+        unsafe { nw_app_draft_scan_totp(app, picture) };
+        assert!(complaint("a picture that is not one").contains("no QR code was found"));
+    }
+    assert_eq!(key(), "");
+    assert_eq!(revision(), opened_at + 1);
+
+    // With the editor closed there is nothing to scan into, and nothing is said. The draft is
+    // as it was opened again, so closing it asks nothing.
+    unsafe { nw_app_cancel_edit(app) };
+    shell.until("the editor to close", |snapshot| unsafe {
+        nw_snapshot_editing(snapshot) == NwEditing::None
+    });
+    unsafe { nw_app_draft_scan_totp(app, &code) };
+    thread::sleep(Duration::from_millis(100));
+    shell.read(|snapshot| unsafe {
+        assert_eq!(nw_snapshot_problem(snapshot), NwProblem::None);
+        assert_eq!(nw_snapshot_editing(snapshot), NwEditing::None);
+    });
 }
 
 /// Connects to the app's SSH agent Unix socket once it begins listening.

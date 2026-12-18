@@ -407,6 +407,22 @@ pub enum NwWanted {
     Delete = 8,
 }
 
+/// A picture of the area of the screen that the user selected, for `nw_app_draft_scan_totp`.
+#[repr(C)]
+pub struct NwPicture {
+    /// The pixels, four bytes each: blue, green, red, and alpha, in that order (alpha is
+    /// ignored). Rows run from the top of the area down, each starting `stride` bytes after the
+    /// one before it, so `stride * (height - 1) + 4 * width` bytes are read.
+    pub pixels: *const u8,
+    /// How many pixels a row has.
+    pub width: usize,
+    /// How many rows there are.
+    pub height: usize,
+    /// How many bytes there are from the start of one row to the start of the next: at least
+    /// `4 * width`, and more where rows are padded.
+    pub stride: usize,
+}
+
 /// Value generator action available for a draft field. See `nw_draft_field_makes`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

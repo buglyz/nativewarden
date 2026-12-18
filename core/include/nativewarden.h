@@ -1369,6 +1369,31 @@ typedef struct NwAppOptions {
 } NwAppOptions;
 
 /**
+ * A picture of the area of the screen that the user selected, for `nw_app_draft_scan_totp`.
+ */
+typedef struct NwPicture {
+  /**
+   * The pixels, four bytes each: blue, green, red, and alpha, in that order (alpha is
+   * ignored). Rows run from the top of the area down, each starting `stride` bytes after the
+   * one before it, so `stride * (height - 1) + 4 * width` bytes are read.
+   */
+  const uint8_t *pixels;
+  /**
+   * How many pixels a row has.
+   */
+  size_t width;
+  /**
+   * How many rows there are.
+   */
+  size_t height;
+  /**
+   * How many bytes there are from the start of one row to the start of the next: at least
+   * `4 * width`, and more where rows are padded.
+   */
+  size_t stride;
+} NwPicture;
+
+/**
  * Callback that verifies whether the peer process on the autofill socket is trusted before
  * exchanging messages (including the master password).
  *
@@ -2240,6 +2265,29 @@ void nw_app_draft_set_favorite(const struct NwApp *app, bool favorite);
 void nw_app_draft_generate_password(const struct NwApp *app);
 
 /**
+ * Reads an authenticator key from a QR code on the screen into the login draft, for the field
+ * whose `nw_draft_field_scans` is true. A website that sets up two-step login shows the key as
+ * a QR code; the shell lets the user select the area of the screen that shows it, captures
+ * that area, and the core finds the code in it.
+ *
+ * `picture` is the area as it looks without the shell's own windows, which may have been
+ * covering the code. Its pixels are copied before this returns. A null picture, or one of no
+ * size or with null pixels, stands for an area that could not be captured and is answered as
+ * one that shows no code; a shell does not call this at all when the user selects nothing.
+ *
+ * Like other commands this returns at once. The key arrives with a new
+ * `nw_snapshot_draft_revision`; if there is none, `nw_snapshot_problem` becomes
+ * `NW_PROBLEM_INVALID_INPUT` with the reason as its detail, and the draft stays as it was.
+ * Ignored when no draft with such a field is open.
+ *
+ * # Safety
+ *
+ * `app` must be null or valid. `picture` must be null or point to a picture whose `pixels` are
+ * null or point to as many readable bytes as `NwPicture` says are read.
+ */
+void nw_app_draft_scan_totp(const struct NwApp *app, const struct NwPicture *picture);
+
+/**
  * Returns the configured clipboard auto-clear timeout in seconds, or 0 if secrets should not be
  * cleared automatically. Shells should clear copied secrets after this delay if the clipboard
  * still contains the copied value.
@@ -2518,6 +2566,17 @@ enum NwFieldRole nw_draft_group_add(const struct NwDraft *draft, size_t group, s
  * `draft` must be null or a valid, unfreed `NwDraft`.
  */
 enum NwMakes nw_draft_field_makes(const struct NwDraft *draft, size_t index);
+
+/**
+ * Returns whether the value of the draft field at `index` can be read from a QR code on the
+ * screen with `nw_app_draft_scan_totp`, which is so for a login's authenticator key. A shell
+ * that can capture an area of the screen offers to scan beside such a field.
+ *
+ * # Safety
+ *
+ * `draft` must be null or a valid, unfreed `NwDraft`.
+ */
+bool nw_draft_field_scans(const struct NwDraft *draft, size_t index);
 
 /**
  * Returns whether the draft field at `index` should display a URI match-rule selector

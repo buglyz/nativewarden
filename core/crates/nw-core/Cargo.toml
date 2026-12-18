@@ -37,6 +37,7 @@ zeroize = { version = "1", features = ["serde"] }
 url = "2.5.9"
 psl = "2.1.267"
 regex-lite = "0.1.9"
+rqrr = { version = "0.11", default-features = false }
 
 [features]
 # Test helpers for downstream crates; see `src/testing.rs`.
@@ -45,6 +46,7 @@ testing = []
 [dev-dependencies]
 ed25519-dalek = { version = "3", default-features = false }
 nw-testkit = { workspace = true }
+qrcode = { version = "0.15", default-features = false }
 serde_json.workspace = true
 tempfile = "3"
 # `test-util` enables paused time for testing SSH agent request timeouts.

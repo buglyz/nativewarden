@@ -2,10 +2,11 @@
 
 use std::ffi::c_char;
 
-use nw_core::SendKind;
+use nw_core::{Picture, SendKind};
 
 use super::{
-    NwApp, NwItemKind, addable_role, app_of, guard, kind_of, matching_of, str_from, with_app,
+    NwApp, NwItemKind, NwPicture, addable_role, app_of, bytes_from, guard, kind_of, matching_of,
+    str_from, with_app,
 };
 
 /// Marks or unmarks the selected item as a favorite.
@@ -306,6 +307,44 @@ pub unsafe extern "C" fn nw_app_draft_set_favorite(app: *const NwApp, favorite: 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nw_app_draft_generate_password(app: *const NwApp) {
     with_app(app, |app| app.generate_draft_password());
+}
+
+/// Reads an authenticator key from a QR code on the screen into the login draft, for the field
+/// whose `nw_draft_field_scans` is true. A website that sets up two-step login shows the key as
+/// a QR code; the shell lets the user select the area of the screen that shows it, captures
+/// that area, and the core finds the code in it.
+///
+/// `picture` is the area as it looks without the shell's own windows, which may have been
+/// covering the code. Its pixels are copied before this returns. A null picture, or one of no
+/// size or with null pixels, stands for an area that could not be captured and is answered as
+/// one that shows no code; a shell does not call this at all when the user selects nothing.
+///
+/// Like other commands this returns at once. The key arrives with a new
+/// `nw_snapshot_draft_revision`; if there is none, `nw_snapshot_problem` becomes
+/// `NW_PROBLEM_INVALID_INPUT` with the reason as its detail, and the draft stays as it was.
+/// Ignored when no draft with such a field is open.
+///
+/// # Safety
+///
+/// `app` must be null or valid. `picture` must be null or point to a picture whose `pixels` are
+/// null or point to as many readable bytes as `NwPicture` says are read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nw_app_draft_scan_totp(app: *const NwApp, picture: *const NwPicture) {
+    guard((), || {
+        // SAFETY: the caller's promises, as stated above.
+        let Some(app) = (unsafe { app_of(app) }) else {
+            return;
+        };
+        // SAFETY: as above.
+        let picture = unsafe { picture.as_ref() }.and_then(|picture| {
+            let (width, height, stride) = (picture.width, picture.height, picture.stride);
+            let length = Picture::bytes_of(width, height, stride)?;
+            // SAFETY: as above.
+            let pixels = unsafe { bytes_from(picture.pixels, length) }?;
+            Picture::from_bgra(pixels, width, height, stride)
+        });
+        app.scan_draft_totp(picture);
+    });
 }
 
 /// Returns the configured clipboard auto-clear timeout in seconds, or 0 if secrets should not be

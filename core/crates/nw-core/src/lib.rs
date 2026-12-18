@@ -13,6 +13,7 @@
 //! - `write`: building vault mutation requests.
 //! - `send`: Bitwarden Sends (link-shared text and files outside the vault).
 //! - `totp`: TOTP verification codes, and `generator`: password generation.
+//! - `qr`: reading the QR codes in a picture of the screen, to scan an authenticator key.
 //! - `update`: reading the signed update list a release publishes.
 //! - `autofill`: matching logins to web pages and apps.
 //! - `icons`: fetching and caching website icons for logins.
@@ -41,6 +42,7 @@ mod icons;
 mod model;
 mod paths;
 mod push;
+mod qr;
 mod send;
 mod session;
 pub mod ssh_agent;
@@ -82,6 +84,7 @@ pub use model::{
     TwoFactorAnswer, TwoFactorProvider, UriMatch,
 };
 pub use paths::{DATA_DIR_VARIABLE, OPENSSH_PIPE, Paths, create_private_dir, home_dir};
+pub use qr::Picture;
 pub use send::{
     DEFAULT_SEND_LIFETIME_SECS, MAX_SEND_FILE_BYTES, MAX_SEND_LIFETIME_SECS, NewSend, SendChange,
     SendContent, SendKind, SendView, check_send_times,

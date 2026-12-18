@@ -132,6 +132,12 @@ impl DraftField {
         }
     }
 
+    /// Whether this field's value can be read from a QR code on the screen
+    /// ([`App::scan_draft_totp`]), which is how websites usually give out an authenticator key.
+    pub fn scans(&self) -> bool {
+        self.role == FieldRole::Totp
+    }
+
     /// Whether this field has an editable URI match rule ([`App::set_draft_matching`]).
     pub fn chooses_matching(&self) -> bool {
         self.role == FieldRole::Uri
@@ -749,6 +755,10 @@ mod tests {
             .map(DraftField::chooses_matching)
             .collect();
         assert_eq!(matched, [false, false, false, true, false]);
+        // Only the authenticator key can be scanned from a QR code.
+        let scanned: Vec<bool> = login.fields.iter().map(DraftField::scans).collect();
+        assert_eq!(scanned, [false, false, true, false, false]);
+        assert!(!note.fields.iter().any(DraftField::scans));
         let key = Draft::new(ItemKind::SshKey, Vec::new(), None);
         assert_eq!(
             key.fields

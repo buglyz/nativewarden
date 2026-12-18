@@ -27,6 +27,8 @@ cc = "1"
 nw-testkit = { workspace = true }
 # Enables test helpers for creating local accounts on disk without a server.
 nw-core = { workspace = true, features = ["testing"] }
+# Draws the QR code that the scanning test shows the core.
+qrcode = { version = "0.15", default-features = false }
 serde_json = { workspace = true }
 tempfile = "3"
 

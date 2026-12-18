@@ -511,6 +511,23 @@ pub unsafe extern "C" fn nw_draft_field_makes(draft: *const NwDraft, index: usiz
     }
 }
 
+/// Returns whether the value of the draft field at `index` can be read from a QR code on the
+/// screen with `nw_app_draft_scan_totp`, which is so for a login's authenticator key. A shell
+/// that can capture an area of the screen offers to scan beside such a field.
+///
+/// # Safety
+///
+/// `draft` must be null or a valid, unfreed `NwDraft`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nw_draft_field_scans(draft: *const NwDraft, index: usize) -> bool {
+    // SAFETY: the caller promises `draft` is null or valid.
+    unsafe {
+        read_draft(draft, false, |draft| {
+            draft.draft.fields.get(index).is_some_and(DraftField::scans)
+        })
+    }
+}
+
 /// Returns whether the draft field at `index` should display a URI match-rule selector
 /// (`nw_app_draft_set_matching`).
 ///

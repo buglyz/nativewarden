@@ -173,6 +173,10 @@ int main(int argc, char **argv) {
   uint64_t revision, items_revision, detail_revision;
   uint32_t seconds_left = 0;
   unsigned calls;
+  /* A picture of an area of the screen two pixels square, each pixel four bytes, with
+     padded rows. */
+  static const uint8_t pixels[2 * 12] = {0};
+  const NwPicture picture = {pixels, 2, 2, 12};
 
   if (argc != 3) {
     fprintf(stderr, "usage: %s <data directory> <expected version>\n", argv[0]);
@@ -307,6 +311,8 @@ int main(int argc, char **argv) {
   nw_app_draft_set_folder(app, NULL);
   nw_app_draft_set_favorite(app, false);
   nw_app_draft_generate_password(app);
+  nw_app_draft_scan_totp(app, &picture);
+  nw_app_draft_scan_totp(app, NULL);
   CHECK(nw_app_draft(app) == NULL);
   nw_app_set_scope(app, NW_SCOPE_TRASH);
   nw_app_cancel_edit(app);

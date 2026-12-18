@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::{
-    Activity, App, Draft, FieldRole, Problem, Scope, by_id,
+    Activity, App, Draft, DraftField, FieldRole, Problem, Scope, by_id,
     draft::{PROPERTIES, is_custom},
     sends,
 };
@@ -12,13 +12,15 @@ use crate::{
     error::{Error, Result},
     generator::generate_password,
     model::{ItemKind, UriMatch},
+    qr::Picture,
     send::SendKind,
     store::unix_now,
+    totp,
     write::{Change, NewItem},
 };
 
 #[cfg(doc)]
-use super::DraftField;
+use super::View;
 
 /// Whether the editor is modifying an existing item or creating a new one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -446,6 +448,81 @@ impl App {
         }
     }
 
+    /// Reads an authenticator key from a QR code on the screen into the login draft, for the
+    /// field whose [`DraftField::scans`] is true.
+    ///
+    /// A website that sets up two-step login shows the key as a QR code. The shell lets the
+    /// user select the area of the screen that shows it and captures that area as `picture`,
+    /// and the core finds the code and decides what it holds: the key is the code's whole
+    /// `otpauth://` URI, and an area with no such code, or with several that differ, has none.
+    /// `None` stands for an area that was selected but could not be captured, and is answered
+    /// as one that shows no code.
+    ///
+    /// The outcome arrives as a change to the view: the key with a new
+    /// [`View::draft_revision`], or the reason there is none as [`View::problem`], which leaves
+    /// the draft as it was. Ignored if no draft with such a field is open.
+    pub fn scan_draft_totp(self: &Arc<Self>, picture: Option<Picture>) {
+        self.core.note_use();
+        let began = {
+            let mut ui = self.ui();
+            let scans = ui
+                .editor
+                .as_ref()
+                .is_some_and(|editor| editor.draft.fields.iter().any(DraftField::scans));
+            if !scans || ui.activity == Activity::Saving {
+                return;
+            }
+            // What an earlier scan found wrong no longer stands; a scan that fails the same
+            // way says so anew.
+            ui.problem = None;
+            ui.draft_revision
+        };
+        self.refresh_editor();
+        let reading = self
+            .runtime
+            .spawn_blocking(move || totp::scan(picture.as_ref()));
+        let app = self.clone();
+        self.runtime.spawn(async move {
+            // A code is whatever some page chose to show. If reading one goes wrong in a way
+            // nobody foresaw, that is a code that could not be read and nothing worse.
+            let scanned = reading.await.unwrap_or_else(|_| {
+                Err(Error::InvalidInput(
+                    "the QR code in the selected area could not be read".into(),
+                ))
+            });
+            app.take_scanned(began, scanned);
+        });
+    }
+
+    /// Puts the outcome of a scan into the draft it was for, which is the one that was at
+    /// revision `began`. If that draft has been closed, replaced, or rebuilt since, or is being
+    /// saved, the outcome is dropped: a key must never land in another item.
+    fn take_scanned(&self, began: u64, scanned: Result<String>) {
+        {
+            let mut ui = self.ui();
+            let ui = &mut *ui;
+            if ui.draft_revision != began || ui.activity == Activity::Saving {
+                return;
+            }
+            let field = ui
+                .editor
+                .as_mut()
+                .and_then(|editor| editor.draft.fields.iter_mut().find(|field| field.scans()));
+            let Some(field) = field else {
+                return;
+            };
+            match scanned {
+                Ok(key) => {
+                    field.value = key;
+                    ui.draft_revision += 1;
+                    ui.problem = None;
+                }
+                Err(error) => ui.problem = Some(Problem::from(&error)),
+            }
+        }
+        self.refresh_editor();
+    }
+
     /// Applies `change` to the active draft. If `change` returns `true`, increments
     /// `draft_revision` so the shell reloads the draft.
     fn edit_draft(&self, change: impl FnOnce(&mut Draft) -> bool) {
@@ -538,7 +615,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::{
-        DraftField,
+        View,
         detail::detail_of,
         draft::TITLES,
         linked_role,
@@ -546,6 +623,190 @@ mod tests {
     };
     use crate::model::{FieldKind, FieldView, Item};
     use crate::write::{Property, SshKeyInput, UriInput};
+
+    use crate::qr::tests::{BLACK, Canvas, WHITE};
+    use crate::testing::{CLASSIC, account_on_disk, items_on_disk};
+    use crate::{Core, Paths};
+    use tokio::runtime::Handle;
+
+    const KEY: &str = "otpauth://totp/Example:octocat?secret=JBSWY3DPEHPK3PXP&issuer=Example";
+
+    /// Makes an app with an unlocked vault that holds one login, which has an authenticator
+    /// key. Returns the directory that keeps its files, the app, and the login's ID.
+    async fn app_with_a_login() -> (tempfile::TempDir, Arc<App>, String) {
+        let directory = tempfile::tempdir().unwrap();
+        let paths = Paths::in_dir(directory.path());
+        let password = account_on_disk(CLASSIC, &paths);
+        let mut login = NewItem::named(ItemKind::Login, "Example");
+        login.totp = Some("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ".into());
+        let ids = items_on_disk(CLASSIC, &paths, &[login]);
+        let core = Arc::new(Core::open(paths).unwrap());
+        core.unlock(&password).await.unwrap();
+        let app = App::new(core, Handle::current(), || {});
+        (directory, app, ids.into_iter().next().unwrap())
+    }
+
+    /// An area of the screen that shows a QR code saying `text`, as a shell would capture it.
+    fn area_showing(text: &str) -> Option<Picture> {
+        let mut screen = Canvas::new(640, 480, WHITE).with_writing();
+        screen.draw(text, 200, 40, 4, BLACK, WHITE);
+        Some(screen.picture())
+    }
+
+    /// Waits until the view is as `is_so` says, which is how a scan answers.
+    async fn until(app: &App, what: &str, is_so: impl Fn(&View) -> bool) {
+        for _ in 0..2_000 {
+            if is_so(&app.view()) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+        panic!("the view never showed {what}");
+    }
+
+    /// The authenticator key in the draft being edited.
+    fn key_of(app: &App) -> String {
+        let draft = app.draft().expect("an editor should be open");
+        let key = draft.fields.iter().find(|field| field.scans());
+        key.expect("the draft should have a key").value.clone()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_key_scanned_from_the_screen_goes_into_the_login_being_edited() {
+        let (_directory, app, login) = app_with_a_login().await;
+
+        // A new login gets the key, and can be saved once it has a name.
+        app.new_item(ItemKind::Login);
+        let opened = app.view().draft_revision;
+        assert_eq!(key_of(&app), "");
+        app.scan_draft_totp(area_showing(KEY));
+        until(&app, "the scanned key", |view| view.draft_revision > opened).await;
+        assert_eq!(key_of(&app), KEY);
+        let view = app.view();
+        assert_eq!(view.problem, None);
+        assert!(view.draft_changed && !view.draft_can_save);
+        app.set_draft_name("Example");
+        assert!(app.view().draft_can_save);
+        app.close_editor();
+
+        // A login that has a key gets the scanned one in its place, and nothing else changes.
+        app.select(Some(&login));
+        app.edit_selected();
+        let opened = app.view().draft_revision;
+        assert_eq!(key_of(&app), "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+        assert!(!app.view().draft_changed);
+        app.scan_draft_totp(area_showing(KEY));
+        until(&app, "the scanned key", |view| view.draft_revision > opened).await;
+        assert_eq!(key_of(&app), KEY);
+        let editor = app.ui().editor.clone().unwrap();
+        assert_eq!(kinds(&editor.changes()), ["totp"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_scan_that_finds_no_key_says_why_and_leaves_the_draft_alone() {
+        let (_directory, app, login) = app_with_a_login().await;
+        app.select(Some(&login));
+        app.edit_selected();
+        let opened = app.view().draft_revision;
+
+        // Nothing to read in the area.
+        let blank = Canvas::new(320, 240, WHITE).picture();
+        app.scan_draft_totp(Some(blank));
+        until(&app, "that there is no code", |view| view.problem.is_some()).await;
+        let problem = app.view().problem.clone().unwrap();
+        assert_eq!(problem.code, crate::ErrorCode::InvalidInput);
+        assert!(problem.message.contains("no QR code was found"));
+        assert!(problem.detail().is_some(), "the shell should show why");
+
+        // A code that is not a key, and then no picture at all, as when a shell could not
+        // capture the area.
+        app.scan_draft_totp(area_showing("https://example.com"));
+        until(&app, "that the code holds no key", |view| {
+            let said = view
+                .problem
+                .as_ref()
+                .map(|problem| problem.message.as_str());
+            said.is_some_and(|said| said.contains("holds an authenticator key"))
+        })
+        .await;
+        app.scan_draft_totp(None);
+        until(&app, "that there is no code", |view| {
+            let said = view
+                .problem
+                .as_ref()
+                .map(|problem| problem.message.as_str());
+            said.is_some_and(|said| said.contains("no QR code was found"))
+        })
+        .await;
+        assert_eq!(key_of(&app), "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+        let view = app.view();
+        assert_eq!(view.draft_revision, opened);
+        assert!(!view.draft_changed);
+
+        // A scan that then finds the key takes the complaint away.
+        app.scan_draft_totp(area_showing(KEY));
+        until(&app, "the scanned key", |view| view.draft_revision > opened).await;
+        assert_eq!(app.view().problem, None);
+        assert_eq!(key_of(&app), KEY);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_scan_is_only_for_a_draft_that_has_an_authenticator_key() {
+        let (_directory, app, _) = app_with_a_login().await;
+        let settled = || async {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            app.view()
+        };
+
+        // Nothing is being edited: a shell that scans anyway is ignored.
+        let before = app.view();
+        app.scan_draft_totp(area_showing(KEY));
+        app.scan_draft_totp(None);
+        assert_eq!(settled().await, before);
+
+        // A card has no authenticator key to scan into.
+        app.new_item(ItemKind::Card);
+        let before = app.view();
+        app.scan_draft_totp(area_showing(KEY));
+        app.scan_draft_totp(None);
+        assert_eq!(settled().await, before);
+        let draft = app.draft().unwrap();
+        assert!(draft.fields.iter().all(|field| field.value != KEY));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_scan_that_ends_after_its_draft_is_gone_is_dropped() {
+        let (_directory, app, _) = app_with_a_login().await;
+        app.new_item(ItemKind::Login);
+        let first = app.view().draft_revision;
+
+        // The editor is closed and another opened before the scan for the first one ends:
+        // the key is not for this draft, and neither is a complaint.
+        app.close_editor();
+        app.new_item(ItemKind::Login);
+        let second = app.view().draft_revision;
+        app.take_scanned(first, Ok(KEY.to_owned()));
+        app.take_scanned(first, Err(Error::InvalidInput("too late".into())));
+        assert_eq!(key_of(&app), "");
+        let view = app.view();
+        assert_eq!((view.draft_revision, &view.problem), (second, &None));
+
+        // Nor is one whose draft was rebuilt meanwhile, or was closed and nothing opened.
+        app.add_draft_field(FieldRole::Uri);
+        app.take_scanned(second, Ok(KEY.to_owned()));
+        assert_eq!(key_of(&app), "");
+        let rebuilt = app.view().draft_revision;
+        app.close_editor();
+        app.take_scanned(rebuilt, Ok(KEY.to_owned()));
+        assert_eq!(app.view().editing, None);
+
+        // Typing in the draft does not make a scan late.
+        app.new_item(ItemKind::Login);
+        let third = app.view().draft_revision;
+        app.set_draft_name("Example");
+        app.take_scanned(third, Ok(KEY.to_owned()));
+        assert_eq!(key_of(&app), KEY);
+    }
 
     fn editor_on(item: &Item) -> Editor {
         let draft = Draft::of(item, vec!["Personal".into(), "Work".into()]);
