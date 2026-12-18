@@ -2,7 +2,8 @@
 # browser profile and temporary vault profile.
 #
 # Exercises the full native messaging path: local test page -> extension -> Edge -> `nw`
-# -> local agent -> Rust core -> autofill, inline field button, and submitted-login capture.
+# -> local agent -> Rust core -> autofill, inline field button, submitted-login capture, and
+# passkeys (creating one from a page and signing in with it).
 #
 #   $env:NW_TEST_SERVER = 'http://192.168.64.1:8181'
 #   $env:NW_TEST_PLAIN_EMAIL, $env:NW_TEST_PLAIN_PASSWORD   # seeded via nw-testkit
@@ -709,6 +710,167 @@ try {
     [void](Send-Page $options 'Page.close')
     [void](Send-Page $typedAt 'Page.close')
     $behind.Dispose()
+
+    Step 'enabling passkeys on extension options page'
+    # A NativeWarden running beside this test registers its own `nw` with Edge again every
+    # minute, and one older than this build answers a passkey request as incompatible.
+    if ((Get-Item $hostKey).GetValue('') -ne $told) {
+        Write-Host '  another NativeWarden registered its own nw with Edge; pointing Edge back at the test nw'
+        Set-Item -Path $hostKey -Value $told
+    }
+    # The page at localhost is a secure context, which `navigator.credentials` needs, and the
+    # website a passkey made there is for is `localhost`.
+    $inSite = Open-Tab $onlyAddress
+    Wait-Until 'localhost page loaded' { (Get-InPage $inSite 'document.readyState') -eq 'complete' } 60
+    Assert-True ([bool](Get-InPage $inSite 'navigator.credentials.create.toString().includes("[native code]")')) "page has the browser's own navigator.credentials before enabling"
+    $options = Open-Tab "chrome-extension://$extensionId/options.html"
+    Wait-Until 'options page passkey toggle ready' { [bool](Get-InPage $options '(document.getElementById("passkey-label")?.textContent ?? "") !== "" && !document.getElementById("passkey-on").disabled') } 20
+    Assert-True (-not (Get-InPage $options 'document.getElementById("passkey-on").checked')) 'passkeys start off'
+    [void](Get-InPage $options 'document.getElementById("passkey-on").click()' -AsThePerson)
+    Wait-Until 'passkey content scripts registered' {
+        (Get-InPage $options 'chrome.scripting.getRegisteredContentScripts().then((all) => all.map((one) => one.id + (one.world === "MAIN" ? " in the page" : "") + " " + one.runAt).sort().join("; "))') -eq 'passkey document_start; passkey-page in the page document_start'
+    } 20
+    Wait-Until 'passkey toggle checked' { [bool](Get-InPage $options 'document.getElementById("passkey-on").checked && !document.getElementById("passkey-on").disabled') } 20
+    Wait-Until 'navigator.credentials answered by the extension in the open page' { [bool](Get-InPage $inSite 'navigator.credentials.create.name === "create" && !navigator.credentials.create.toString().includes("[native code]")') } 20
+    Assert-True ([bool](Get-InPage $inSite 'PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()')) 'page is told a passkey can be kept'
+
+    Step 'creating a passkey from a page saves it in the chosen login'
+    $passkeyPopup = "chrome-extension://$extensionId/popup.html?from=passkey"
+    # The extension answers a passkey request only from the active tab.
+    [void](Send-Page $inSite 'Page.bringToFront')
+    Wait-Until 'localhost page tab active' { [bool](Get-InPage $options "chrome.tabs.query({ active: true }).then((tabs) => tabs.some((tab) => tab.url === '$onlyAddress'))") } 20
+    [void](Get-InPage $inSite @'
+(() => {
+  window.made = null;
+  navigator.credentials.create({ publicKey: {
+    rp: { name: "The Local Site" },
+    user: { id: new TextEncoder().encode("user-browser"), name: "passkey@localhost", displayName: "Passkey" },
+    challenge: new TextEncoder().encode("a challenge to create"),
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+    authenticatorSelection: { residentKey: "required", userVerification: "required" },
+  } }).then((made) => {
+    window.madeKey = made.response.getPublicKey();
+    window.made = {
+      id: made.id, type: made.type, attachment: made.authenticatorAttachment,
+      isCredential: made instanceof PublicKeyCredential && made.response instanceof AuthenticatorAttestationResponse,
+      clientData: new TextDecoder().decode(made.response.clientDataJSON),
+      algorithm: made.response.getPublicKeyAlgorithm(),
+    };
+  }, (failed) => { window.made = { failed: failed.name + ": " + failed.message }; });
+  return true;
+})()
+'@)
+    Wait-Until 'passkey popup opened' { @(Get-Targets | Where-Object { $_.url -eq $passkeyPopup }).Count -eq 1 } 20
+    $popup = Connect-Page (Get-Targets | Where-Object { $_.url -eq $passkeyPopup } | Select-Object -First 1).webSocketDebuggerUrl
+    Wait-Until 'places for the new passkey listed' { [bool](Get-InPage $popup 'document.querySelectorAll("#logins button").length >= 2') } 30
+    Assert-Equal (Get-InPage $popup 'document.getElementById("heading").textContent') "Save a passkey for localhost:$pagePort" 'Popup heading for a new passkey'
+    Assert-Equal ((Get-Listed $popup) -join '; ') 'New login / Save the passkey in a login of its own; Only here / only@example.com' 'Places offered for the new passkey'
+    Assert-True (-not (Get-InPage $popup 'document.getElementById("leave").hidden')) "popup offers the browser's own passkeys and security keys"
+    [void](Get-InPage $popup 'document.querySelectorAll("#logins button")[1].click()')
+    Wait-Until 'page given the new passkey' { [bool](Get-InPage $inSite 'window.made !== null') } 30
+    $made = Get-InPage $inSite 'window.made'
+    Assert-True (-not $made.failed) "page's request for a new passkey succeeds: $($made.failed)"
+    Assert-True ([bool]$made.isCredential) 'page gets a PublicKeyCredential with an attestation response'
+    Assert-Equal "$($made.type) $($made.attachment) $($made.algorithm)" 'public-key platform -7' 'Kind of passkey the page was given'
+    $clientData = $made.clientData | ConvertFrom-Json
+    Assert-Equal "$($clientData.type) $($clientData.origin) $($clientData.crossOrigin)" "webauthn.create http://localhost:$pagePort False" 'Client data of the new passkey'
+    $kept = (Invoke-Nw @('get', 'Only here', '--json') | ConvertFrom-Json).login.passkeys
+    Assert-Equal @($kept).Count 1 'Passkeys in the chosen login'
+    Assert-Equal "$($kept[0].rp_id) $($kept[0].user_name) $($kept[0].credential_id)" "localhost passkey@localhost $($made.id)" 'Passkey saved in the chosen login'
+    Wait-Until 'passkey popup closed' { @(Get-Targets | Where-Object { $_.url -like "chrome-extension://$extensionId/popup.html*" }).Count -eq 0 } 20
+
+    Step 'signing in to the page with the passkey'
+    # The page checks the signature as a website would, with the public key it was given when
+    # the passkey was made (WebCrypto takes the signature as r and s, not as DER).
+    [void](Get-InPage $inSite @'
+(() => {
+  window.signed = null;
+  navigator.credentials.get({ publicKey: { challenge: new TextEncoder().encode("a challenge to sign in"), userVerification: "required" } }).then(async (got) => {
+    const der = new Uint8Array(got.response.signature);
+    const number = (at) => {
+      const bytes = der.slice(at + 2, at + 2 + der[at + 1]);
+      const last = bytes.slice(Math.max(0, bytes.length - 32));
+      const padded = new Uint8Array(32);
+      padded.set(last, 32 - last.length);
+      return [padded, at + 2 + der[at + 1]];
+    };
+    const [r, after] = number(2);
+    const [s] = number(after);
+    const signature = new Uint8Array(64);
+    signature.set(r, 0);
+    signature.set(s, 32);
+    const data = new Uint8Array(got.response.authenticatorData);
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", got.response.clientDataJSON));
+    const message = new Uint8Array(data.length + hash.length);
+    message.set(data, 0);
+    message.set(hash, data.length);
+    const key = await crypto.subtle.importKey("spki", window.madeKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    window.signed = {
+      id: got.id,
+      isAssertion: got instanceof PublicKeyCredential && got.response instanceof AuthenticatorAssertionResponse,
+      clientData: new TextDecoder().decode(got.response.clientDataJSON),
+      userHandle: new TextDecoder().decode(got.response.userHandle),
+      verifies: await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, signature, message),
+      flags: data[32],
+    };
+  }).catch((failed) => { window.signed = { failed: failed.name + ": " + failed.message }; });
+  return true;
+})()
+'@)
+    Wait-Until 'passkey popup opened' { @(Get-Targets | Where-Object { $_.url -eq $passkeyPopup }).Count -eq 1 } 20
+    $popup = Connect-Page (Get-Targets | Where-Object { $_.url -eq $passkeyPopup } | Select-Object -First 1).webSocketDebuggerUrl
+    Wait-Until 'passkeys for the page listed' { [bool](Get-InPage $popup 'document.querySelectorAll("#logins button").length > 0') } 30
+    Assert-Equal (Get-InPage $popup 'document.getElementById("heading").textContent') "Sign in to localhost:$pagePort with a passkey" 'Popup heading for a sign-in'
+    Assert-Equal ((Get-Listed $popup) -join '; ') 'Only here / passkey@localhost' 'Passkeys offered for the page'
+    [void](Get-InPage $popup 'document.querySelector("#logins button").click()')
+    Wait-Until 'page given the signature' { [bool](Get-InPage $inSite 'window.signed !== null') } 30
+    $signed = Get-InPage $inSite 'window.signed'
+    Assert-True (-not $signed.failed) "page's sign-in with the passkey succeeds: $($signed.failed)"
+    Assert-True ([bool]$signed.isAssertion) 'page gets a PublicKeyCredential with an assertion response'
+    Assert-Equal "$($signed.id) $($signed.userHandle)" "$($made.id) user-browser" 'Passkey and account that signed in'
+    $clientData = $signed.clientData | ConvertFrom-Json
+    Assert-Equal "$($clientData.type) $($clientData.origin)" "webauthn.get http://localhost:$pagePort" 'Client data of the sign-in'
+    Assert-True ([bool]$signed.verifies) 'signature verifies against the public key given at registration'
+    # User present and verified, and a passkey that is backed up (0x01 | 0x04 | 0x08 | 0x10).
+    Assert-Equal ([int]$signed.flags) 0x1d 'Authenticator data flags'
+    Wait-Until 'passkey popup closed' { @(Get-Targets | Where-Object { $_.url -like "chrome-extension://$extensionId/popup.html*" }).Count -eq 0 } 20
+
+    Step 'refusing a second passkey the vault already holds'
+    # The page takes its request back while the popup is open, so it never reaches the
+    # browser's own passkey dialog, which on Windows is a system window.
+    [void](Get-InPage $inSite @"
+(() => {
+  window.again = null;
+  window.takeBack = new AbortController();
+  const id = Uint8Array.from(atob('$($made.id)'.replace(/-/g, '+').replace(/_/g, '/')), (one) => one.charCodeAt(0));
+  navigator.credentials.create({ signal: window.takeBack.signal, publicKey: {
+    rp: { name: 'The Local Site' },
+    user: { id: new TextEncoder().encode('user-browser'), name: 'passkey@localhost', displayName: 'Passkey' },
+    challenge: new Uint8Array(16),
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+    excludeCredentials: [{ type: 'public-key', id }],
+  } }).then(() => { window.again = 'answered'; }, (failed) => { window.again = failed.name; });
+  return true;
+})()
+"@)
+    Wait-Until 'passkey popup opened' { @(Get-Targets | Where-Object { $_.url -eq $passkeyPopup }).Count -eq 1 } 20
+    $popup = Connect-Page (Get-Targets | Where-Object { $_.url -eq $passkeyPopup } | Select-Object -First 1).webSocketDebuggerUrl
+    Wait-Until 'popup explains the refusal' { (Get-Said $popup) -like '*already has a passkey*' } 30
+    Assert-Equal (Get-Listed $popup).Count 0 'No place offered for a passkey the vault already holds'
+    [void](Get-InPage $inSite 'window.takeBack.abort()')
+    Wait-Until 'page told its request was taken back' { (Get-InPage $inSite 'window.again') -eq 'AbortError' } 20
+    Wait-Until 'passkey popup closed' { @(Get-Targets | Where-Object { $_.url -like "chrome-extension://$extensionId/popup.html*" }).Count -eq 0 } 20
+    Assert-Equal @((Invoke-Nw @('get', 'Only here', '--json') | ConvertFrom-Json).login.passkeys).Count 1 'Passkeys in the login after the refusal'
+    Assert-True ((Get-InPage $options 'chrome.action.getPopup({})') -eq "chrome-extension://$extensionId/popup.html") 'default toolbar popup URL restored'
+
+    Step 'disabling passkeys gives pages the browser''s own navigator.credentials back'
+    [void](Send-Page $options 'Page.bringToFront')
+    [void](Get-InPage $options 'document.getElementById("passkey-on").click()' -AsThePerson)
+    Wait-Until 'content scripts unregistered' { [int](Get-InPage $options 'chrome.scripting.getRegisteredContentScripts().then((all) => all.length)') -eq 0 } 20
+    Wait-Until 'passkey toggle unchecked' { -not (Get-InPage $options 'document.getElementById("passkey-on").checked') } 20
+    Wait-Until "browser's own navigator.credentials restored in the open page" { [bool](Get-InPage $inSite 'navigator.credentials.get.toString().includes("[native code]") && navigator.credentials.create.toString().includes("[native code]")') } 20
+    [void](Send-Page $options 'Page.close')
+    [void](Send-Page $inSite 'Page.close')
 
     Step 'checking shortcut and auto-fill descriptions on options page'
     $options = Open-Tab "chrome-extension://$extensionId/options.html"
