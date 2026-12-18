@@ -1,11 +1,12 @@
 # Live UI integration tests against a real Vaultwarden test server: 2FA login, vault
 # browsing, item details, TOTP codes, clipboard clearing, search, master password reprompt,
 # CRUD for all item types, attachments, folders, Sends, settings, password generator,
-# SSH agent, session lock, tampered settings reset, logout, and scanning an authenticator key
-# from a QR code on the screen.
+# SSH agent, session lock, tampered settings reset, logout, a login's passkey, and scanning an
+# authenticator key from a QR code on the screen.
 #
-# Expects two accounts seeded by `nw-testkit` (normally prepared by `..\live-tests.ps1`):
+# Expects three accounts seeded by `nw-testkit` (normally prepared by `..\live-tests.ps1`):
 # - 2FA + reprompt account: NW_TEST_SERVER, NW_TEST_EMAIL, NW_TEST_PASSWORD, NW_TEST_CODE
+# - Account holding a passkey: NW_TEST_PASSKEY_EMAIL, NW_TEST_PASSKEY_PASSWORD
 # - Plain account: NW_TEST_PLAIN_EMAIL, NW_TEST_PLAIN_PASSWORD
 #
 # Note: Clipboard tests overwrite the current clipboard contents, and selecting an area of the
@@ -16,7 +17,7 @@ param(
 )
 . (Join-Path $PSScriptRoot 'Ui.ps1')
 
-foreach ($name in 'NW_TEST_SERVER', 'NW_TEST_EMAIL', 'NW_TEST_PASSWORD', 'NW_TEST_CODE', 'NW_TEST_PLAIN_EMAIL', 'NW_TEST_PLAIN_PASSWORD') {
+foreach ($name in 'NW_TEST_SERVER', 'NW_TEST_EMAIL', 'NW_TEST_PASSWORD', 'NW_TEST_CODE', 'NW_TEST_PASSKEY_EMAIL', 'NW_TEST_PASSKEY_PASSWORD', 'NW_TEST_PLAIN_EMAIL', 'NW_TEST_PLAIN_PASSWORD') {
     if (-not (Get-Item "env:$name" -ErrorAction SilentlyContinue)) {
         Write-Host "::error::$name is not set. See the top of this script."
         exit 1
@@ -1227,6 +1228,50 @@ Invoke-Test $Platform $Configuration {
     Wait-Until 'login screen' { Test-Shown 'Email' } 30
     Assert-Equal (Get-Said 'Submit') 'Log in' 'Login button label'
     Assert-Equal (Get-Said 'Email') '' 'Email field cleared after logout'
+} $null
+
+# A login that holds a passkey shows it by when it was created, and the editor shows the
+# website it is for and removes it.
+Invoke-Test $Platform $Configuration {
+    Step 'logging into the account that holds a passkey'
+    Wait-Until 'login form' { Find 'Submit' }
+    Set-Typed 'Server' $server
+    Set-Typed 'Email' $env:NW_TEST_PASSKEY_EMAIL
+    Set-Typed 'Password' $env:NW_TEST_PASSKEY_PASSWORD
+    if ($isPlain) {
+        Wait-Until 'plain HTTP warning' { Test-Shown 'AllowUnencrypted' } 10
+        Invoke-Pressed 'AllowUnencrypted'
+    }
+    Invoke-Pressed 'Submit'
+    Wait-Until 'unlocked vault' { Find 'Items' } 60
+    Wait-Until 'initial 4 items' { ((Get-Listed 'Items') -join ', ') -eq 'Example, GitHub, Passkey, Wifi' } 30
+
+    Step 'showing a passkey by its creation date'
+    Select-Listed 'Items' 'Passkey'
+    Wait-Until 'Passkey detail loaded' { (Get-Said 'DetailName') -eq 'Passkey' } 15
+    Assert-Equal (Get-Said 'Field0.Value') 'someone@passkeys.example' 'Username value'
+    Assert-Equal (Get-Said 'Field2.Label') 'Passkey' 'Field 2 label'
+    $created = Get-Said 'Field2.Value'
+    Assert-True ($created -like 'Created ?*' -and $created -match '\d') "passkey shown by its creation date, was '$created'"
+    Assert-True (-not (Find 'Field2.Reveal')) 'passkey has nothing to reveal'
+    Assert-Equal (Get-Said 'Field3.Value') 'https://passkeys.example' 'Website URI'
+    Save-Picture 'passkey'
+
+    Step 'removing the passkey in the editor'
+    Invoke-Pressed 'CommandEdit'
+    Wait-Until 'Passkey editor' { Test-Shown 'Save' } 15
+    Assert-Equal (Get-Said 'Field3') 'passkeys.example' 'Editor shows the website the passkey is for'
+    Assert-True (Find 'Field3.Remove') 'passkey can be removed'
+    Assert-True (-not (Test-Enabled 'Save')) 'Save disabled before changes'
+    Save-Picture 'passkey-editor'
+    Invoke-Pressed 'Field3.Remove'
+    Wait-Until 'passkey row removed from editor' { (Get-Said 'Field3') -eq 'https://passkeys.example' } 10
+    Wait-Until 'Save enabled after removing the passkey' { Test-Enabled 'Save' } 10
+    Invoke-Pressed 'Save'
+    Wait-Until 'editor closed after save' { -not (Test-Shown 'Save') } 60
+    Wait-Until 'detail without the passkey' { (Get-Said 'Field2.Value') -eq 'https://passkeys.example' } 15
+    Assert-Equal (Get-Said 'Field0.Value') 'someone@passkeys.example' 'Username kept'
+    Assert-Equal (Get-Said 'Field1.Value') $concealed 'Password kept'
 } $null
 
 # Verify copied secrets are cleared immediately on app exit (even well before the 90s default timeout).

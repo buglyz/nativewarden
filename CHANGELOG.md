@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **macOS and Windows:** When a website shows the authenticator key for two-step login only as a QR code, a scan button beside a login's Authenticator Key field lets you drag over the code on your screen, and reads the key from it. NativeWarden's own windows get out of the way while you select, so the code can be underneath them. On macOS this needs your permission for NativeWarden to record the screen, which the first scan asks for.
-- **macOS:** A login that has a passkey now shows it, with the date it was created, and you can remove the passkey when editing the login.
+- **macOS and Windows:** A login that has a passkey now shows it, with the date it was created, and you can remove the passkey when editing the login.
 - **macOS:** Sign in with the passkeys in your vault, and save new ones, in Safari and other apps through AutoFill on macOS 14 or later. They are stored the way Bitwarden stores them, so they also work in Bitwarden's own apps.
 - **`nw`:** `nw get ITEM --json` shows a login's passkey (never its key), and `nw edit ITEM --remove-passkey` removes it.
 

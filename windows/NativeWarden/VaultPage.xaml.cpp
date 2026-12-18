@@ -1443,6 +1443,12 @@ namespace winrt::NativeWarden::implementation
         {
             return ShowCode(row);
         }
+        if (row.role == NW_FIELD_ROLE_PASSKEY && row.kind == NW_VALUE_KIND_MOMENT)
+        {
+            // A passkey is shown by when it was made; there is nothing else of it to show.
+            row.value.Text(nw::Word(L"DetailCreated", nw::Shown(row.plain, row.kind)));
+            return;
+        }
         if (!row.isConcealed)
         {
             row.value.Text(nw::Shown(row.plain, row.kind));

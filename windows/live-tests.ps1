@@ -1,5 +1,6 @@
-# Runs live integration tests against a throwaway Vaultwarden test server. Seeds two test
-# accounts (one plain, one with 2FA and reprompt items), then drives the Windows app UI.
+# Runs live integration tests against a throwaway Vaultwarden test server. Seeds three test
+# accounts (one plain, one holding a passkey, one with 2FA and reprompt items), then drives
+# the Windows app UI.
 #
 # Point NW_TEST_SERVER at the server started by `core/test-server.sh`:
 #
@@ -40,6 +41,8 @@ try {
     } catch {}
     $plain = cargo run --quiet --package nw-testkit --example seed 2>$null
     if ($LASTEXITCODE -ne 0) { Write-Host '::error::Failed to create test account on the server.'; exit 1 }
+    $kept = cargo run --quiet --package nw-testkit --example seed -- --passkey 2>$null
+    if ($LASTEXITCODE -ne 0) { Write-Host '::error::Failed to create passkey test account on the server.'; exit 1 }
     $made = cargo run --quiet --package nw-testkit --example seed -- --two-factor --guarded 2>$null
     if ($LASTEXITCODE -ne 0) { Write-Host '::error::Failed to create 2FA test account on the server.'; exit 1 }
     $ErrorActionPreference = 'Stop'
@@ -48,8 +51,11 @@ try {
 }
 $account = ($made -join "`n") | ConvertFrom-Json
 $plain = ($plain -join "`n") | ConvertFrom-Json
+$kept = ($kept -join "`n") | ConvertFrom-Json
 $env:NW_TEST_PLAIN_EMAIL = $plain.email
 $env:NW_TEST_PLAIN_PASSWORD = $plain.password
+$env:NW_TEST_PASSKEY_EMAIL = $kept.email
+$env:NW_TEST_PASSKEY_PASSWORD = $kept.password
 $env:NW_TEST_EMAIL = $account.email
 $env:NW_TEST_PASSWORD = $account.password
 $env:NW_TEST_CODE = $account.code

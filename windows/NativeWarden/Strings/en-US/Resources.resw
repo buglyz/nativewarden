@@ -509,6 +509,9 @@
   <data name="FieldSshPrivateKey" xml:space="preserve">
     <value>Private key</value>
   </data>
+  <data name="FieldPasskey" xml:space="preserve">
+    <value>Passkey</value>
+  </data>
   <data name="FieldCustom" xml:space="preserve">
     <value>Custom field</value>
   </data>

@@ -346,6 +346,7 @@ namespace nw
         case NW_FIELD_ROLE_SEND_PASSWORD: return Word(L"FieldPassword");
         case NW_FIELD_ROLE_SEND_HIDE_EMAIL: return Word(L"FieldSendHideEmail");
         case NW_FIELD_ROLE_SEND_DISABLED: return Word(L"FieldSendDisabled");
+        case NW_FIELD_ROLE_PASSKEY: return Word(L"FieldPasskey");
         case NW_FIELD_ROLE_CUSTOM:
         case NW_FIELD_ROLE_CUSTOM_BOOLEAN:
         case NW_FIELD_ROLE_CUSTOM_LINKED: break;

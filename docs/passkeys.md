@@ -6,7 +6,7 @@ Where passkeys are offered:
 
 - **Safari and Mac apps**, through macOS AutoFill on macOS 14 or later: see [AutoFill](../macos/README.md#autofill).
 
-The macOS app shows that a login has a passkey and when it was created, and `nw get ITEM --json` lists it. A passkey can be removed in the item editor, or with `nw edit ITEM --remove-passkey`. Removing it does not tell the website, which goes on expecting it, so sign in another way first if it is your only one.
+The macOS and Windows apps show that a login has a passkey and when it was created, and `nw get ITEM --json` lists it. A passkey can be removed in the item editor, or with `nw edit ITEM --remove-passkey`. Removing it does not tell the website, which goes on expecting it, so sign in another way first if it is your only one.
 
 ## What is stored
 
