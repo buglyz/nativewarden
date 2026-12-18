@@ -262,5 +262,69 @@
   "saveSomePages": {
     "message": "This extension only has access to some sites, so save prompts will only appear on those pages. You can adjust site access in your browser's extension settings.",
     "description": "Shown when save prompts are enabled but site access has been restricted or revoked in browser settings."
+  },
+  "passkeysFor": {
+    "message": "Sign in to $SITE$ with a passkey",
+    "description": "Heading above the list of passkeys NativeWarden has for the current site, shown when the site asks to sign in with a passkey.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "passkeySaveFor": {
+    "message": "Save a passkey for $SITE$",
+    "description": "Heading above the list of logins a new passkey could be saved in, shown when the current site asks to create a passkey.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "passkeyNew": {
+    "message": "New login",
+    "description": "First choice in the list of places to save a new passkey: a login created for it."
+  },
+  "passkeyNewWhat": {
+    "message": "Save the passkey in a login of its own",
+    "description": "Secondary text under the choice to save a new passkey in a new login."
+  },
+  "passkeySaving": {
+    "message": "Saving the passkey…",
+    "description": "Brief status heading shown while NativeWarden creates a passkey and saves it."
+  },
+  "passkeyAsksAgain": {
+    "message": "This login requires your master password, so its passkey cannot be used in the browser.",
+    "description": "Shown when the user picks a login that requires master password reprompt for a passkey."
+  },
+  "passkeyLeave": {
+    "message": "Use another passkey or a security key",
+    "description": "Button that closes the popup and lets the browser handle the site's passkey request itself, with the device's own passkeys or a security key."
+  },
+  "passkeyTitle": {
+    "message": "Passkeys",
+    "description": "Section heading for using passkeys kept in NativeWarden."
+  },
+  "passkeyLabel": {
+    "message": "Use passkeys kept in NativeWarden",
+    "description": "Checkbox label for toggling passkeys."
+  },
+  "passkeyWhat": {
+    "message": "When a website asks to sign in with a passkey, or to create one, NativeWarden opens here with the passkeys it has for that website, or asks where to save the new one. Nothing is signed or saved until you choose. If NativeWarden has nothing for the website, or you close it, your browser's own passkeys and security keys work as before. Enabling this requires permission to access web pages, which your browser will ask you to approve. The extension passes a website's passkey request only to the NativeWarden app on this computer, and a passkey's key never leaves the app.",
+    "description": "Explanation under the passkeys checkbox describing how it works and what data is read."
+  },
+  "passkeyRefused": {
+    "message": "Site access was not granted, so passkeys from NativeWarden are turned off.",
+    "description": "Shown when the user declines the browser's site access permission prompt for passkeys."
+  },
+  "passkeyCannot": {
+    "message": "Your browser doesn't support opening the extension popup from inside a page, so passkeys from NativeWarden aren't available. Requires Chrome or Edge 127+, or Firefox 149+.",
+    "description": "Shown instead of the setting when the browser version is too old to support passkeys from the extension."
+  },
+  "passkeySomePages": {
+    "message": "This extension only has access to some sites, so passkeys from NativeWarden will only be offered on those pages. You can adjust site access in your browser's extension settings.",
+    "description": "Shown when passkeys are enabled but site access has been restricted or revoked in browser settings."
   }
 }

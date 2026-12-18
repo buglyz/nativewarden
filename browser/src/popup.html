@@ -23,6 +23,9 @@
       <div id="logins" focusgroup="menu nomemory" aria-labelledby="heading" hidden></div>
       <p id="said" role="status"></p>
       <button id="open" type="button" hidden></button>
+      <!-- Shown for a page's passkey request: leaves the request to the browser's own passkeys
+           and security keys. Closing the popup does the same. -->
+      <button id="leave" type="button" hidden></button>
     </main>
     <!-- Confirmation dialog shown before filling a login on a site it isn't saved for.
          Focus starts on the safe "Go back" button. -->

@@ -5,6 +5,7 @@ NativeWarden signs in to websites and apps with the passkeys kept in your vault,
 Where passkeys are offered:
 
 - **Safari and Mac apps**, through macOS AutoFill on macOS 14 or later: see [AutoFill](../macos/README.md#autofill).
+- **Chrome, Edge, other Chromium-based browsers, and Firefox**, through the browser extension, once you turn passkeys on in its settings: see [the browser extension](../browser/README.md#the-browser-extension).
 
 The macOS and Windows apps show that a login has a passkey and when it was created, and `nw get ITEM --json` lists it. A passkey can be removed in the item editor, or with `nw edit ITEM --remove-passkey`. Removing it does not tell the website, which goes on expecting it, so sign in another way first if it is your only one.
 
@@ -35,4 +36,4 @@ A WebAuthn ceremony has a client, which knows which website is asking and writes
 
 ## What is missing
 
-See [what is missing](what-is-missing.md#what-is-missing) for the limits: among them passkeys in other browsers and on Windows, and creating passkeys in accounts that use Bitwarden's newer encryption.
+See [what is missing](what-is-missing.md#what-is-missing) for the limits: among them passkeys offered in a field's autofill menu in browsers, a Windows passkey provider, and creating passkeys in accounts that use Bitwarden's newer encryption.

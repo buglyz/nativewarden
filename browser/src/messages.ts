@@ -72,6 +72,67 @@ export interface Problem {
   message: string;
 }
 
+/**
+ * A passkey that can answer a page's sign-in request, for display in the popup. Contains no
+ * secrets: the passkey's private key never leaves the app.
+ */
+export interface Passkey {
+  /** ID of the login holding the passkey. */
+  id: string;
+  /** Name of that login. */
+  name: string;
+  /** Credential ID of the passkey, in base64url. */
+  credential_id: string;
+  /** Name of the account the passkey signs in to. */
+  user_name: string | null;
+  /** Whether the login requires master password reprompt, so its passkey cannot be used in a browser. */
+  reprompt: boolean;
+}
+
+/**
+ * What a page asked of `navigator.credentials.get`, as relayed to the app. Binary values
+ * are in base64url. The app checks that the page may name the website (`rp_id`) it names.
+ */
+export interface PasskeyGet {
+  rp_id?: string;
+  challenge: string;
+  /** Credential IDs the page allows; empty asks for any passkey that needs no naming. */
+  allowed: string[];
+}
+
+/** What a page asked of `navigator.credentials.create`, as relayed to the app. */
+export interface PasskeyCreate {
+  rp_id?: string;
+  rp_name?: string;
+  user_handle: string;
+  user_name: string;
+  user_display_name?: string;
+  challenge: string;
+  /** COSE algorithm identifiers the page accepts. */
+  algorithms: number[];
+  /** Credential IDs the website says the account already has. */
+  excluded: string[];
+}
+
+/** A passkey's answer to a sign-in request, with the client data the app wrote for the page. */
+export interface Assertion {
+  credential_id: string;
+  client_data: string;
+  authenticator_data: string;
+  signature: string;
+  user_handle: string | null;
+}
+
+/** A newly created passkey, with the client data the app wrote for the page. */
+export interface Registration {
+  credential_id: string;
+  client_data: string;
+  authenticator_data: string;
+  attestation_object: string;
+  public_key: string;
+  algorithm: number;
+}
+
 /** How the extension popup was opened. */
 export type CalledBy = "browser" | "page";
 
@@ -92,7 +153,11 @@ export type Asked =
     }
   | { ask: "fill"; page: string; id: string; fields: PageField[]; elsewhere?: boolean }
   | { ask: "open" }
-  | { ask: "stands" };
+  | { ask: "stands" }
+  | { ask: "passkeys"; page: string; asked: PasskeyGet }
+  | { ask: "passkey_get"; page: string; asked: PasskeyGet; credential_id: string }
+  | { ask: "passkey_homes"; page: string; asked: PasskeyCreate; search?: string }
+  | { ask: "passkey_create"; page: string; asked: PasskeyCreate; home?: string };
 
 /**
  * Response from the native messaging host. `no_host` is synthesized by the extension when
@@ -109,5 +174,11 @@ export interface Answer {
   fills_at_once?: boolean;
   fills?: Fill[];
   opened?: boolean;
+  /** Passkeys that can answer the page's sign-in request. */
+  passkeys?: Passkey[];
+  /** The chosen passkey's answer to the page's sign-in request. */
+  assertion?: Assertion;
+  /** The passkey created for the page. */
+  registration?: Registration;
   problem?: Problem;
 }

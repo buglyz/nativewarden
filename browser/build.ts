@@ -4,7 +4,8 @@
 //     npm run build
 //
 // Sources in `src/` are shared across browsers: the popup, page helpers, options page,
-// in-page field button, login-save detector, background script, and protocol types.
+// in-page field button, login-save detector, passkey scripts, background script, and
+// protocol types.
 // TypeScript compiles each source file directly to a standalone JS file without bundling
 // or minification so store reviewers can inspect the output directly against `src/`.
 //
@@ -38,7 +39,17 @@ const root = path.dirname(here);
 const icons = path.join(root, "icons", "browser");
 
 // Compiled scripts and static assets packaged into every build.
-const compiled = ["popup.js", "page.js", "messages.js", "options.js", "background.js", "field.js", "save.js"];
+const compiled = [
+  "popup.js",
+  "page.js",
+  "messages.js",
+  "options.js",
+  "background.js",
+  "field.js",
+  "save.js",
+  "passkey.js",
+  "passkey-page.js",
+];
 // Content script receiving the inlined icon (32px, 2x the 16px rendered size for HiDPI).
 const inPages = "field.js";
 const roomForPicture = "__NATIVEWARDEN_ICON__";

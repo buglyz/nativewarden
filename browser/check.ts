@@ -12,8 +12,9 @@
 // - No scripts are injected by default: `optional_host_permissions` is restricted to
 //   `*://*/*`, and no `host_permissions`, `content_scripts`, or `web_accessible_resources`
 //   appear in release manifests.
-// - Standalone scripts (`background.js`, `field.js`, `save.js`) contain no module syntax,
-//   and `field.js` embeds the base64 icon.
+// - Standalone scripts (`background.js`, `field.js`, `save.js`, `passkey.js`,
+//   `passkey-page.js`) contain no module syntax, and `field.js` embeds the base64 icon.
+// - The script that runs in a page's own world (`passkey-page.js`) uses no extension API.
 // - Every message key referenced in code or manifest exists in `messages.json`, with no
 //   unused keys left behind.
 // - Extension IDs, native messaging host name, protocol version, and state enum values
@@ -133,11 +134,14 @@ try {
       Object.keys(behind ?? {}).join() === (kind === "chromium" ? "service_worker" : "scripts") && runs.join() === "background.js",
       `${kind}: background entry matches browser format (got: ${JSON.stringify(behind)})`,
     );
-    for (const alone of ["background.js", "field.js", "save.js"]) {
+    for (const alone of ["background.js", "field.js", "save.js", "passkey.js", "passkey-page.js"]) {
       const script = fs.existsSync(path.join(folder, alone)) ? fs.readFileSync(path.join(folder, alone), "utf8") : undefined;
       check(script !== undefined, `${kind}: ${alone} exists`);
       check(script !== undefined && !/^\s*(import|export)\b/m.test(script), `${kind}: ${alone} is a standalone classic script`);
     }
+    // The script in the page's own world has no extension API to call, and must not try.
+    const inThePage = fs.existsSync(path.join(folder, "passkey-page.js")) ? fs.readFileSync(path.join(folder, "passkey-page.js"), "utf8") : "";
+    check(!/\b(chrome|browser)\s*\.\s*\w/.test(inThePage), `${kind}: passkey-page.js uses no extension API`);
     const inPages = fs.existsSync(path.join(folder, "field.js")) ? fs.readFileSync(path.join(folder, "field.js"), "utf8") : "";
     const picture = fs.readFileSync(path.join(root, "icons", "browser", "icon-32.png")).toString("base64");
     check(inPages.includes(`"${picture}"`) && !inPages.includes("__NATIVEWARDEN_ICON__"), `${kind}: field.js embeds the inlined icon`);
@@ -210,10 +214,25 @@ try {
     ["typed", "save.ts", "background.ts"],
     ["stop", "options.ts", "field.ts"],
     ["stop-saving", "options.ts", "save.ts"],
+    ["passkey", "passkey.ts", "background.ts"],
+    ["stop-passkeys", "options.ts", "passkey.ts"],
   ] as const) {
     check(new RegExp(`(ask|stops): "${said}"`).test(source(by)), `${by} sends "${said}"`);
     check(new RegExp(`\\.ask (===|!==) "${said}"`).test(source(heard)), `${heard} handles "${said}"`);
   }
+  // The page script, the content script, and the popup name their events and their
+  // connection alike.
+  for (const event of ["ASK", "ANSWER", "GONE", "STOP"]) {
+    const named = (script: string): string | undefined => new RegExp(`const ${event} = "([^"]+)";`).exec(source(script))?.[1];
+    check(named("passkey.ts") !== undefined && named("passkey.ts") === named("passkey-page.ts"), `passkey.ts and passkey-page.ts agree on ${event}`);
+  }
+  const port = (script: string): string | undefined => /const PORT = "([^"]+)";/.exec(source(script))?.[1];
+  check(port("passkey.ts") !== undefined && port("passkey.ts") === port("popup.ts"), "passkey.ts and popup.ts agree on PORT");
+  // Every request the extension makes of the app is one `nw` answers.
+  const asks = Array.from(messages.matchAll(/\{ ask: "(\w+)"/g), (found) => found[1] as string);
+  const answers = /enum Asked \{(.*?)\n\}/s.exec(line)?.[1]?.match(/^\s{4}([A-Z]\w+)\b/gm)
+    ?.map((name) => name.trim().replace(/(?<!^)([A-Z])/g, "_$1").toLowerCase());
+  for (const one of asks) check(answers?.includes(one) === true, `cli/src/browser.rs answers "${one}"`);
   // background.ts is a classic script and duplicates HOST and SPOKEN from messages.ts.
   for (const [name, value] of [["HOST", `"${host}"`], ["SPOKEN", spoken]] as const) {
     check(value !== undefined && source("background.ts").includes(`const ${name} = ${value};`), `background.ts ${name} matches messages.ts`);

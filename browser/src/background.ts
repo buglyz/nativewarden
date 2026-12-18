@@ -1,6 +1,6 @@
 // Minimal background script (service worker on Chromium, event page on Firefox).
 //
-// It listens for two messages from optional content scripts that the user must explicitly
+// It listens for three messages from optional content scripts that the user must explicitly
 // enable on the extension's options page. Until enabled, nothing calls it and the browser
 // keeps it idle.
 //
@@ -17,15 +17,26 @@
 //    rejected login) and reports the result. The app then displays its own save prompt;
 //    nothing is stored in the extension.
 //
+// 3. `"passkey"` (from passkey.ts): the page asked `navigator.credentials` to sign in with
+//    a passkey or to create one. Asks the NativeWarden desktop app whether it has anything
+//    to offer for the request, and if so opens the popup (`?from=passkey`) for the user to
+//    choose there. Answers whether the popup was opened; when it was not, the page's request
+//    goes to the browser's own `navigator.credentials`. Nothing is stored here either: the
+//    request stays with the content script, which the popup asks for it.
+//
 // Loaded as a standalone classic script (not an ES module) for compatibility with both
 // Chromium and Firefox.
 
 (() => {
   const api: typeof chrome = (globalThis as { browser?: typeof chrome }).browser ?? chrome;
 
-  /** Default popup path from the manifest, and the variant used when opened from a field button. */
+  /**
+   * Default popup path from the manifest, and the variants used when opened from a field
+   * button and for a page's passkey request.
+   */
   const POPUP = "popup.html";
   const FROM_THE_PAGE = `${POPUP}?from=field`;
+  const FOR_A_PASSKEY = `${POPUP}?from=passkey`;
 
   async function usual(): Promise<void> {
     try {
@@ -36,9 +47,9 @@
   }
 
   /** Opens the popup for the given window marked as triggered from a page, returning whether it succeeded. */
-  async function open(windowId: number): Promise<boolean> {
+  async function open(windowId: number, popup: string): Promise<boolean> {
     try {
-      await api.action.setPopup({ popup: FROM_THE_PAGE });
+      await api.action.setPopup({ popup });
       await api.action.openPopup({ windowId });
       return true;
     } catch {
@@ -53,9 +64,9 @@
   // Serialize popup openings and reset the default popup URL on startup so an earlier
   // interrupted call can never leave `?from=field` set. No other state is persisted.
   let turn: Promise<unknown> = usual();
-  async function inTurn(before: Promise<unknown>, windowId: number): Promise<boolean> {
+  async function inTurn(before: Promise<unknown>, windowId: number, popup: string): Promise<boolean> {
     await before;
-    return open(windowId);
+    return open(windowId, popup);
   }
 
   // Native messaging host and protocol version mirrored from messages.ts (cannot import
@@ -64,7 +75,7 @@
   const SPOKEN = 1;
 
   /** Sends a single native message to the app, returning null if unreachable or malformed. */
-  async function ask(message: object): Promise<{ state?: unknown; waits?: unknown } | null> {
+  async function ask(message: object): Promise<{ state?: unknown; waits?: unknown; passkeys?: unknown } | null> {
     try {
       const answer: unknown = await api.runtime.sendNativeMessage(HOST, { protocol: SPOKEN, ...message });
       return answer !== null && typeof answer === "object" ? answer : null;
@@ -203,10 +214,53 @@
       respond(false);
       return false;
     }
-    const opened = inTurn(turn, tab.windowId);
+    const opened = inTurn(turn, tab.windowId, FROM_THE_PAGE);
     turn = opened;
     void (async () => respond(await opened))();
     // Keep the message channel open until `open()` resolves.
+    return true;
+  });
+
+  /**
+   * Decides whether NativeWarden has anything to show for a page's passkey request. It has
+   * when the vault is unlocked and holds a passkey for the sign-in, or could keep the new
+   * passkey; and when the vault is locked, so the popup can say so. Otherwise (the app is not
+   * running, the vault has no passkey for the website, or the app refuses the request for the
+   * page) the request is left to the browser without showing anything.
+   */
+  async function hasSomethingFor(page: string, kind: unknown, asked: unknown): Promise<boolean> {
+    const wanted = asked !== null && typeof asked === "object" ? (asked as Record<string, unknown>) : {};
+    // A new passkey is asked about as a sign-in would be: the app answers only for a page
+    // that may use the website it names.
+    const signIn =
+      kind === "get"
+        ? wanted
+        : { ...(wanted["rp_id"] === undefined ? {} : { rp_id: wanted["rp_id"] }), challenge: wanted["challenge"], allowed: [] };
+    const answer = await ask({ ask: "passkeys", page, asked: signIn });
+    if (answer?.state === "locked") return true;
+    if (answer?.state !== "unlocked" || !Array.isArray(answer.passkeys)) return false;
+    return kind === "create" || answer.passkeys.length > 0;
+  }
+
+  api.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+    const said = message as { ask?: unknown; kind?: unknown; asked?: unknown } | null;
+    if (said?.ask !== "passkey") return false;
+    const tab = sender.tab;
+    // Accept passkey requests only from this extension's top-level frame in the active tab,
+    // and trust the tab URL reported by the browser rather than the page.
+    if (sender.id !== api.runtime.id || sender.frameId !== 0 || !tab?.active || !tab.url) {
+      respond(false);
+      return false;
+    }
+    const page = tab.url;
+    const windowId = tab.windowId;
+    void (async () => {
+      if (!(await hasSomethingFor(page, said.kind, said.asked))) return respond(false);
+      const opened = inTurn(turn, windowId, FOR_A_PASSKEY);
+      turn = opened;
+      respond(await opened);
+    })();
+    // Keep the message channel open until the popup is open or the request is left alone.
     return true;
   });
 })();

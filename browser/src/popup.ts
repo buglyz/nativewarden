@@ -10,10 +10,30 @@
 // browser toolbar button or keyboard shortcut (bare `popup.html`). When opened from the
 // in-page button (`popup.html?from=field`), the user always picks a login from the list.
 //
+// The popup is also where a page's passkey request is answered (`popup.html?from=passkey`,
+// opened by background.ts when passkeys are turned on in the options). It asks the tab's
+// content script (passkey.ts) for the request that waits there, lists the passkeys the app
+// has for a sign-in or the logins a new passkey could be saved in, and hands what the user
+// chooses back to the content script. Closing the popup without choosing leaves the request
+// to the browser's own passkeys and security keys.
+//
 // Communication with the desktop app goes through browser native messaging, which launches
 // the `nw` CLI host process for each request.
 
-import { HOST, SPOKEN, type Answer, type Asked, type CalledBy, type Login, type Problem } from "./messages.js";
+import {
+  HOST,
+  SPOKEN,
+  type Answer,
+  type Asked,
+  type Assertion,
+  type CalledBy,
+  type Login,
+  type Passkey,
+  type PasskeyCreate,
+  type PasskeyGet,
+  type Problem,
+  type Registration,
+} from "./messages.js";
 import { MOST_FIELDS, fill, look, wasFilledAtOnce } from "./page.js";
 
 // Firefox exposes both `browser` and `chrome`; prefer `browser` when available.
@@ -34,6 +54,7 @@ const search = part<HTMLInputElement>("search");
 const list = part<HTMLDivElement>("logins");
 const said = part<HTMLParagraphElement>("said");
 const open = part<HTMLButtonElement>("open");
+const leaveToBrowser = part<HTMLButtonElement>("leave");
 const elsewhere = part<HTMLDialogElement>("elsewhere");
 
 /** Sends a request to the native messaging host, returning `{ state: "no_host" }` if unreachable. */
@@ -239,6 +260,153 @@ function askAboutElsewhere(login: Login, site: string): Promise<boolean> {
   });
 }
 
+/** Name of the connection to the tab's content script, passkey.ts (mirrored there). */
+const PORT = "nativewarden-passkey";
+
+/** A page's passkey request, as passkey.ts keeps it while it waits. */
+interface Waiting {
+  id: string;
+  kind: "get" | "create";
+  asked: unknown;
+}
+
+/** Says why the app did not do what was asked with a passkey. */
+function wordForAPasskey(problem: Problem | undefined): string {
+  return problem?.code === "password_required"
+    ? word("passkeyAsksAgain")
+    : problem?.message || word("updateEither");
+}
+
+/**
+ * Answers the passkey request waiting in the tab: lists the passkeys the app has for a
+ * sign-in, or the logins a new passkey could be saved in, and hands what the user chooses
+ * to the content script, which gives it to the page.
+ *
+ * The request comes from the page and is only passed on. The app checks it against `page`,
+ * the tab's address as the browser reports it, and writes what the passkey signs. Nothing
+ * here is automatic: a passkey signs, and a new one is saved, only when chosen.
+ */
+async function forAPasskey(tabId: number, page: string, site: string): Promise<void> {
+  let port: chrome.runtime.Port;
+  try {
+    port = api.tabs.connect(tabId, { name: PORT });
+  } catch {
+    return window.close();
+  }
+  const waiting = await new Promise<Waiting | null>((told) => {
+    port.onMessage.addListener(function first(message: unknown): void {
+      port.onMessage.removeListener(first);
+      told(message as Waiting | null);
+    });
+    port.onDisconnect.addListener(() => told(null));
+  });
+  // Nothing waits: the page gave up on its request, or this is not the tab that asked.
+  if (!waiting || typeof waiting.id !== "string") return window.close();
+  // The page gave up, or went elsewhere, while the popup was open.
+  port.onDisconnect.addListener(() => window.close());
+  const give = (chosen: { assertion: Assertion } | { registration: Registration }): void => {
+    port.postMessage({ id: waiting.id, ...chosen });
+    window.close();
+  };
+  // Closing the popup leaves the request to the browser; this button says so.
+  leaveToBrowser.textContent = word("passkeyLeave");
+  leaveToBrowser.hidden = false;
+  leaveToBrowser.addEventListener("click", () => window.close());
+
+  if (waiting.kind === "get") {
+    const asked = waiting.asked as PasskeyGet;
+    const answer = await ask({ ask: "passkeys", page, asked });
+    if (answer.state !== "unlocked") return sayHowItStands(answer);
+    // With none for this website, the browser's own are all there is.
+    if (!Array.isArray(answer.passkeys) || answer.passkeys.length === 0) return window.close();
+    const choose = async (chosen: Login): Promise<void> => {
+      said.textContent = "";
+      // The master password is never typed into a browser.
+      if (chosen.reprompt) {
+        said.textContent = word("passkeyAsksAgain");
+        return;
+      }
+      const signed = await ask({ ask: "passkey_get", page, asked, credential_id: chosen.id });
+      if (signed.state !== "unlocked") return sayHowItStands(signed);
+      if (!signed.assertion) {
+        said.textContent = wordForAPasskey(signed.problem);
+        return;
+      }
+      give({ assertion: signed.assertion });
+    };
+    const passkeys = answer.passkeys.map((passkey: Passkey) => ({
+      id: passkey.credential_id,
+      name: passkey.name,
+      username: passkey.user_name,
+      reprompt: passkey.reprompt,
+      here: true,
+    }));
+    show(passkeys, word("passkeysFor", site), "", choose);
+    // A passkey is for its own website, so there is nothing to look for elsewhere.
+    looking.hidden = true;
+    list.querySelector("button")?.focus();
+    return;
+  }
+
+  const asked = waiting.asked as PasskeyCreate;
+  const title = word("passkeySaveFor", site);
+  // The first choice is a login made for the passkey; it has no ID.
+  const newLogin: Login = { id: "", name: word("passkeyNew"), username: word("passkeyNewWhat"), reprompt: false, here: true };
+  let saving = false;
+  const choose = async (chosen: Login): Promise<void> => {
+    if (saving) return;
+    said.textContent = "";
+    if (chosen.reprompt) {
+      said.textContent = word("passkeyAsksAgain");
+      return;
+    }
+    saving = true;
+    heading.textContent = word("passkeySaving");
+    const made = await ask({ ask: "passkey_create", page, asked, ...(chosen.id ? { home: chosen.id } : {}) });
+    saving = false;
+    if (made.state !== "unlocked") return sayHowItStands(made);
+    if (!made.registration) {
+      heading.textContent = title;
+      said.textContent = wordForAPasskey(made.problem);
+      return;
+    }
+    give({ registration: made.registration });
+  };
+  // The logins for the page, or with something typed, those it finds anywhere in the vault.
+  let looks = 0;
+  let waits: ReturnType<typeof setTimeout> | undefined;
+  const lookFor = async (): Promise<void> => {
+    clearTimeout(waits);
+    const wanted = search.value.trim();
+    const mine = ++looks;
+    const found = await ask({ ask: "passkey_homes", page, asked, ...(wanted ? { search: wanted } : {}) });
+    if (mine !== looks || saving) return;
+    if (found.state !== "unlocked") return sayHowItStands(found);
+    // The app refuses what it could not do whichever login is chosen, and says why.
+    if (!Array.isArray(found.logins)) return say(wordForAPasskey(found.problem));
+    show(wanted ? found.logins : [newLogin, ...found.logins], title, wanted ? word("noneFound", wanted) : "", choose);
+  };
+  search.addEventListener("input", (event) => {
+    if ((event as InputEvent).isComposing) return;
+    clearTimeout(waits);
+    waits = setTimeout(() => void lookFor(), 150);
+  });
+  lookForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await lookFor();
+    list.querySelector("button")?.focus();
+  });
+  search.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" || event.isComposing) return;
+    const first = list.querySelector("button");
+    if (!first || list.hidden) return;
+    event.preventDefault();
+    first.focus();
+  });
+  await lookFor();
+  list.querySelector("button")?.focus();
+}
+
 async function start(): Promise<void> {
   // Set `<html lang>` to the resolved locale of the extension's messages.
   document.documentElement.lang = word("language");
@@ -253,6 +421,7 @@ async function start(): Promise<void> {
   const tabId = tab?.id;
   if (!page || tabId === undefined) return say(word("notAPage"));
   const site = siteOf(page);
+  if (new URLSearchParams(location.search).get("from") === "passkey") return forAPasskey(tabId, page, site);
 
   // Check whether this page was already auto-filled immediately; if so, show the list
   // instead so the user can pick a different login.

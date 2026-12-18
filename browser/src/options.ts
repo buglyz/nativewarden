@@ -4,11 +4,12 @@
 // - The keyboard shortcut (managed by the browser; Chromium extensions cannot edit it).
 // - Auto-fill single match immediately (managed by the NativeWarden desktop app).
 //
-// Provides two opt-in toggles backed directly by browser state (content script
+// Provides three opt-in toggles backed directly by browser state (content script
 // registration and optional host permissions), so the extension stores no settings of its
 // own:
 // - In-page button in login fields (`field.ts`).
 // - Offer to save typed logins (`save.ts`).
+// - Passkeys kept in NativeWarden (`passkey.ts` and `passkey-page.ts`).
 
 import { HOST, SPOKEN, type Answer } from "./messages.js";
 
@@ -73,10 +74,20 @@ async function sayAtOnce(): Promise<void> {
 const lets = api.runtime.getManifest().host_permissions ?? [];
 const pages = lets.length > 0 ? lets : ["*://*/*"];
 
+/** One script of an opt-in feature, and where and when the browser runs it in a page. */
+interface Script {
+  /** ID the script is registered under with the browser. */
+  id: string;
+  file: string;
+  /** `"MAIN"` runs it in the page's own JavaScript world instead of the extension's isolated one. */
+  world?: "MAIN";
+  runAt: "document_idle" | "document_start";
+}
+
 /** Descriptor for an opt-in content script toggle managed on this page. */
 interface InPages {
-  id: string;
-  script: string;
+  /** The feature's scripts. The first is the one that says whether the feature is on. */
+  scripts: [Script, ...Script[]];
   stops: string;
   on: HTMLInputElement;
   said: HTMLParagraphElement;
@@ -118,11 +129,22 @@ async function putsIntoPages(): Promise<boolean> {
   return typeof api.scripting.registerContentScripts === "function";
 }
 
-/** Optional content scripts toggled on this page: the in-page field button (`field.ts`) and save detection (`save.ts`). */
+/**
+ * Returns whether the browser can open the popup for a page's passkey request and can run a
+ * script in the page's own JavaScript world, where `navigator.credentials` is.
+ */
+async function answersPasskeys(): Promise<boolean> {
+  return (await opensFromAPage()) && "ExecutionWorld" in api.scripting;
+}
+
+/**
+ * Optional content scripts toggled on this page: the in-page field button (`field.ts`), save
+ * detection (`save.ts`), and passkeys (`passkey.ts`, with `passkey-page.ts` in the page's own
+ * world from the start of each page, before the page can ask for a passkey).
+ */
 const inPages: InPages[] = [
   {
-    id: "field",
-    script: "field.js",
+    scripts: [{ id: "field", file: "field.js", runAt: "document_idle" }],
     stops: "stop",
     on: part<HTMLInputElement>("field-on"),
     said: part<HTMLParagraphElement>("field-said"),
@@ -134,8 +156,7 @@ const inPages: InPages[] = [
     looks: 0,
   },
   {
-    id: "save",
-    script: "save.js",
+    scripts: [{ id: "save", file: "save.js", runAt: "document_idle" }],
     stops: "stop-saving",
     on: part<HTMLInputElement>("save-on"),
     said: part<HTMLParagraphElement>("save-said"),
@@ -143,6 +164,21 @@ const inPages: InPages[] = [
     cannot: "saveCannot",
     refused: "saveRefused",
     somePages: "saveSomePages",
+    came: "",
+    looks: 0,
+  },
+  {
+    scripts: [
+      { id: "passkey", file: "passkey.js", runAt: "document_start" },
+      { id: "passkey-page", file: "passkey-page.js", world: "MAIN", runAt: "document_start" },
+    ],
+    stops: "stop-passkeys",
+    on: part<HTMLInputElement>("passkey-on"),
+    said: part<HTMLParagraphElement>("passkey-said"),
+    can: answersPasskeys,
+    cannot: "passkeyCannot",
+    refused: "passkeyRefused",
+    somePages: "passkeySomePages",
     came: "",
     looks: 0,
   },
@@ -154,27 +190,51 @@ async function openTabs(): Promise<number[]> {
   return tabs.flatMap((tab) => (tab.id !== undefined && !tab.discarded ? [tab.id] : []));
 }
 
-/** Returns whether this content script is currently registered with the browser. */
+/** Returns whether this feature's content script is currently registered with the browser. */
 async function isOn(one: InPages): Promise<boolean> {
   try {
-    return (await api.scripting.getRegisteredContentScripts({ ids: [one.id] })).length > 0;
+    return (await api.scripting.getRegisteredContentScripts({ ids: [one.scripts[0].id] })).length > 0;
   } catch {
     return false;
   }
 }
 
-/** Registers the content script for future navigations and injects it into open tabs. */
-async function turnOn(one: InPages): Promise<void> {
-  try {
-    await api.scripting.unregisterContentScripts({ ids: [one.id] });
-  } catch {
-    // Expected when the script wasn't registered yet.
+/** Unregisters the feature's content scripts, whichever of them are registered. */
+async function unregister(one: InPages): Promise<void> {
+  for (const script of one.scripts) {
+    try {
+      await api.scripting.unregisterContentScripts({ ids: [script.id] });
+    } catch {
+      // Expected when the script wasn't registered.
+    }
   }
-  await api.scripting.registerContentScripts([
-    { id: one.id, js: [one.script], matches: pages, runAt: "document_idle", allFrames: false, persistAcrossSessions: true },
-  ]);
+}
+
+/** Registers the feature's content scripts for future navigations and injects them into open tabs. */
+async function turnOn(one: InPages): Promise<void> {
+  await unregister(one);
+  await api.scripting.registerContentScripts(
+    one.scripts.map((script) => ({
+      id: script.id,
+      js: [script.file],
+      matches: pages,
+      runAt: script.runAt,
+      allFrames: false,
+      persistAcrossSessions: true,
+      ...(script.world ? { world: script.world } : {}),
+    })),
+  );
+  const tabs = await openTabs();
   await Promise.allSettled(
-    (await openTabs()).map((tabId) => api.scripting.executeScript({ target: { tabId }, files: [one.script] })),
+    one.scripts.flatMap((script) =>
+      tabs.map((tabId) =>
+        api.scripting.executeScript({
+          target: { tabId },
+          files: [script.file],
+          ...(script.world ? { world: script.world } : {}),
+        }),
+      ),
+    ),
   );
 }
 
@@ -184,11 +244,7 @@ async function turnOn(one: InPages): Promise<void> {
  */
 async function turnOff(one: InPages): Promise<void> {
   await Promise.allSettled((await openTabs()).map((tabId) => api.tabs.sendMessage(tabId, { ask: one.stops })));
-  try {
-    await api.scripting.unregisterContentScripts({ ids: [one.id] });
-  } catch {
-    // Already unregistered.
-  }
+  await unregister(one);
   for (const other of inPages) {
     if (await isOn(other)) return;
   }
@@ -263,6 +319,9 @@ part("field-what").textContent = word("fieldWhat");
 part("save-title").textContent = word("saveTitle");
 part("save-label").textContent = word("saveLabel");
 part("save-what").textContent = word("saveWhat");
+part("passkey-title").textContent = word("passkeyTitle");
+part("passkey-label").textContent = word("passkeyLabel");
+part("passkey-what").textContent = word("passkeyWhat");
 part("at-once-title").textContent = word("atOnceTitle");
 part("at-once-where").textContent = word("atOnceWhere");
 part("title").textContent = word("options");
