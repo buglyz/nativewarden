@@ -21,6 +21,40 @@ struct FillCandidate: Equatable, Sendable {
     let username: String?
     /// Whether this login requires master password reprompt before filling.
     let asksAgain: Bool
+    /// Credential ID of the login's passkey when this row offers signing in with it, and `nil`
+    /// when it offers the login's password.
+    var passkey: Data? = nil
+}
+
+/// A passkey's answer to a sign-in request: what the system hands to the website. Not secret.
+struct PasskeyAssertion: Equatable, Sendable {
+    let credentialID: Data
+    let authenticatorData: Data
+    let signature: Data
+    /// The website's identifier for the account; empty when the passkey has none.
+    let userHandle: Data
+}
+
+/// A request to create a passkey, as the system's WebAuthn client makes it.
+struct NewPasskey: Equatable, Sendable {
+    /// The website's relying party ID.
+    let relyingParty: String
+    /// The account's name at the website.
+    let userName: String
+    /// The website's identifier for the account.
+    let userHandle: Data
+    /// SHA-256 hash of the client data.
+    let clientDataHash: Data
+    /// COSE algorithm identifiers the website accepts; empty accepts any.
+    var algorithms: [Int] = []
+    /// Credential IDs the website says the account already has.
+    var excluded: [Data] = []
+}
+
+/// A newly created passkey: what the system hands to the website to register it. Not secret.
+struct PasskeyCreated: Equatable, Sendable {
+    let credentialID: Data
+    let attestationObject: Data
 }
 
 /// Credentials returned to AutoFill.
@@ -100,7 +134,10 @@ final class Filler: @unchecked Sendable {
         case NW_PROBLEM_WRONG_PASSWORD: .wrongPassword
         case NW_PROBLEM_LOCKED: .locked
         case NW_PROBLEM_NOT_FOUND: .notFound
-        case NW_PROBLEM_NETWORK: .unreachable
+        // The host app says so when it could not reach its server; with nothing said, it is the
+        // host app itself that could not be reached.
+        case NW_PROBLEM_NETWORK:
+            taken(nw_filler_message(pointer)).map(FillProblem.other) ?? .unreachable
         default: .other(taken(nw_filler_message(pointer)) ?? "")
         }
     }
@@ -168,6 +205,140 @@ final class Filler: @unchecked Sendable {
                     username: nw_fill_candidates_username(list, index).map { String(cString: $0) },
                     asksAgain: nw_fill_candidates_reprompt(list, index))
             }
+        }
+    }
+
+    /// Copies the bytes an accessor of the C library returns along with their length.
+    private static func bytes(
+        _ read: (UnsafeMutablePointer<Int>) -> UnsafePointer<UInt8>?
+    ) -> Data? {
+        var length = 0
+        guard let bytes = read(&length) else { return nil }
+        return Data(bytes: bytes, count: length)
+    }
+
+    /// Calls `body` with a pointer to the bytes of `data` and their count.
+    private static func with<T>(
+        _ data: Data, _ body: (UnsafePointer<UInt8>?, Int) -> T
+    ) -> T {
+        data.withUnsafeBytes { body($0.bindMemory(to: UInt8.self).baseAddress, data.count) }
+    }
+
+    /// Fetches the passkeys that can sign in to the website `relyingParty`: those among
+    /// `allowed` (credential IDs), or with none named, those that need no naming. Returns `nil`
+    /// if the vault is locked or unreachable.
+    func passkeys(relyingParty: String, allowed: [Data] = []) async -> [FillCandidate]? {
+        await run { pointer in
+            let named = nw_passkey_ids_new()
+            defer { nw_passkey_ids_free(named) }
+            for id in allowed {
+                Self.with(id) { nw_passkey_ids_add(named, $0, $1) }
+            }
+            guard let list = nw_filler_passkeys(pointer, relyingParty, named) else { return nil }
+            defer { nw_passkey_candidates_free(list) }
+            return (0..<nw_passkey_candidates_count(list)).map { index in
+                FillCandidate(
+                    id: String(cString: nw_passkey_candidates_id(list, index)),
+                    name: String(cString: nw_passkey_candidates_name(list, index)),
+                    username: nw_passkey_candidates_user_name(list, index).map {
+                        String(cString: $0)
+                    },
+                    asksAgain: nw_passkey_candidates_reprompt(list, index),
+                    passkey: Self.bytes { nw_passkey_candidates_credential_id(list, index, $0) }
+                        ?? Data())
+            }
+        }
+    }
+
+    /// Signs in to the website `relyingParty` with the passkey `credentialID`, for client data
+    /// that hashes to `clientDataHash`, passing `password` if the login requires master
+    /// password reprompt. The private key stays in the host app; what comes back is the
+    /// signature.
+    func passkeyAssertion(
+        relyingParty: String, credentialID: Data, clientDataHash: Data, password: String? = nil
+    ) async -> Result<PasskeyAssertion, FillProblem> {
+        await run { pointer in
+            var problem = NW_PROBLEM_NONE
+            let signed = Self.with(credentialID) { id, idLength in
+                Self.with(clientDataHash) { hash, hashLength in
+                    nw_filler_passkey_assert(
+                        pointer, relyingParty, id, idLength, hash, hashLength, password, &problem)
+                }
+            }
+            guard let signed else { return .failure(Self.problem(problem, on: pointer)) }
+            defer { nw_passkey_assertion_free(signed) }
+            return .success(
+                PasskeyAssertion(
+                    credentialID: Self.bytes { nw_passkey_assertion_credential_id(signed, $0) }
+                        ?? credentialID,
+                    authenticatorData: Self.bytes {
+                        nw_passkey_assertion_authenticator_data(signed, $0)
+                    } ?? Data(),
+                    signature: Self.bytes { nw_passkey_assertion_signature(signed, $0) } ?? Data(),
+                    userHandle: Self.bytes { nw_passkey_assertion_user_handle(signed, $0) }
+                        ?? Data()))
+        }
+    }
+
+    /// Fetches the logins a new passkey for the website `relyingParty` could be kept in (or
+    /// search results when `search` is non-empty). Returns `nil` if the vault is locked,
+    /// unreachable, or cannot be written by this version; `message()` then says why.
+    func passkeyHomes(relyingParty: String, search: String = "") async -> [FillCandidate]? {
+        await run { pointer in
+            guard let list = nw_filler_passkey_homes(pointer, relyingParty, search) else {
+                return nil
+            }
+            defer { nw_fill_candidates_free(list) }
+            return (0..<nw_fill_candidates_count(list)).map { index in
+                FillCandidate(
+                    id: String(cString: nw_fill_candidates_id(list, index)),
+                    name: String(cString: nw_fill_candidates_name(list, index)),
+                    username: nw_fill_candidates_username(list, index).map { String(cString: $0) },
+                    asksAgain: nw_fill_candidates_reprompt(list, index))
+            }
+        }
+    }
+
+    /// Message of the host app's last refusal, if it gave one.
+    func message() async -> String? {
+        await run { Self.taken(nw_filler_message($0)) }
+    }
+
+    /// Creates the passkey `new` describes and saves it in the login `home`, or in a new login
+    /// when `home` is `nil`, passing `password` if that login requires master password
+    /// reprompt. Succeeds only once the host app has stored it on the server.
+    func passkeyCreation(
+        _ new: NewPasskey, home: String?, password: String? = nil
+    ) async -> Result<PasskeyCreated, FillProblem> {
+        await run { pointer in
+            let request = Self.with(new.userHandle) { handle, handleLength in
+                Self.with(new.clientDataHash) { hash, hashLength in
+                    nw_new_passkey(
+                        new.relyingParty, new.userName, handle, handleLength, hash, hashLength)
+                }
+            }
+            guard let request else { return .failure(.other("")) }
+            defer { nw_new_passkey_free(request) }
+            for algorithm in new.algorithms {
+                nw_new_passkey_accept(request, Int64(algorithm))
+            }
+            for id in new.excluded {
+                Self.with(id) { nw_new_passkey_exclude(request, $0, $1) }
+            }
+            var problem = NW_PROBLEM_NONE
+            guard
+                let created = nw_filler_passkey_create(pointer, request, home, password, &problem)
+            else {
+                return .failure(Self.problem(problem, on: pointer))
+            }
+            defer { nw_passkey_created_free(created) }
+            return .success(
+                PasskeyCreated(
+                    credentialID: Self.bytes { nw_passkey_created_credential_id(created, $0) }
+                        ?? Data(),
+                    attestationObject: Self.bytes {
+                        nw_passkey_created_attestation_object(created, $0)
+                    } ?? Data()))
         }
     }
 

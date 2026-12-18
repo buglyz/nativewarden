@@ -8,6 +8,7 @@ NativeWarden is free and open source. It is an unofficial client and is not crea
 
 - **Your full vault in a native desktop app.** Browse logins, cards, identities, secure notes, and SSH keys by type or folder, search as you type, and copy usernames, passwords, or verification codes with one click. Add and edit items of any type, attach files, and mark favorites. Deleted items move to the trash first.
 - **Auto-fill logins.** On macOS, Safari and native apps suggest your logins directly under login fields. In Chrome, Edge, and Firefox, the NativeWarden browser extension fills them in. For apps that do not support auto-fill, such as remote desktop or VPN clients, a keyboard shortcut types your login one field at a time.
+- **Passkeys.** Sign in with the passkeys in your vault and save new ones in Safari and Mac apps on macOS 14 or later. They are stored the way Bitwarden stores them, so they work in Bitwarden's own apps too.
 - **Verification codes.** Live authenticator (TOTP) codes update in real time. To set one up, drag over the QR code a website shows and NativeWarden reads it off your screen. When a website asks for a code after you fill in a login, NativeWarden displays it in a small floating panel next to the page.
 - **Save new logins.** If you enable it in the browser extension, NativeWarden prompts you to save logins you type into websites. Nothing is saved unless you confirm.
 - **System biometric unlock.** Unlock with Touch ID or Apple Watch on macOS, or Windows Hello on Windows. Your master password always works as a fallback.
@@ -39,7 +40,7 @@ Your vault is encrypted locally on your computer—using the same encryption for
 
 ## Not supported yet
 
-- Passkeys.
+- Passkeys in Chrome, Edge, and Firefox, and on Windows.
 - Passwordless accounts, such as SSO with trusted devices, and two-step login with passkeys, security keys, or Duo.
 - Passphrase and username generation (the generator currently creates passwords only).
 - Creating or moving items in an organization, or modifying accounts that use Bitwarden's newer encryption format (you can view and use them, but not edit them).

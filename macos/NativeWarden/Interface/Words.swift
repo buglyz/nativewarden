@@ -40,6 +40,7 @@ extension FieldRole {
         case .sshFingerprint: String(localized: "Fingerprint")
         case .sshPrivateKey: String(localized: "Private Key")
         case .custom, .customBoolean, .customLinked: String(localized: "Custom Field")
+        case .passkey: String(localized: "Passkey")
         case .sendText: String(localized: "Text")
         case .sendFile: String(localized: "File")
         case .sendLink: String(localized: "Link")

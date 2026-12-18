@@ -208,6 +208,26 @@ final class Core {
         }
     }
 
+    /// Returns the non-secret description of the vault's passkeys to register with macOS
+    /// AutoFill, or `nil` while locked.
+    func passkeyIdentities() -> [PasskeyIdentity]? {
+        guard let list = nw_app_passkey_identities(handle.app) else { return nil }
+        defer { nw_passkey_identities_free(list) }
+        func bytes(_ read: (UnsafeMutablePointer<Int>) -> UnsafePointer<UInt8>?) -> Data {
+            var length = 0
+            guard let bytes = read(&length) else { return Data() }
+            return Data(bytes: bytes, count: length)
+        }
+        return (0..<nw_passkey_identities_count(list)).map { index in
+            PasskeyIdentity(
+                id: String(cString: nw_passkey_identities_id(list, index)),
+                relyingParty: String(cString: nw_passkey_identities_rp_id(list, index)),
+                userName: String(cString: nw_passkey_identities_user_name(list, index)),
+                credentialID: bytes { nw_passkey_identities_credential_id(list, index, $0) },
+                userHandle: bytes { nw_passkey_identities_user_handle(list, index, $0) })
+        }
+    }
+
     /// Opaque handle stored when device unlock was configured, or `nil` if not enabled.
     var deviceUnlockHandle: Data? {
         var length = 0
@@ -1771,6 +1791,7 @@ extension FieldRole {
             case NW_FIELD_ROLE_SEND_HIDE_EMAIL: .sendHideEmail
             case NW_FIELD_ROLE_SEND_DISABLED: .sendDisabled
             case NW_FIELD_ROLE_CUSTOM_LINKED: .customLinked
+            case NW_FIELD_ROLE_PASSKEY: .passkey
             default: .custom
             }
     }

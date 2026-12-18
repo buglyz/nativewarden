@@ -12,6 +12,20 @@ struct FillIdentity: Equatable, Sendable {
     let hasCode: Bool
 }
 
+/// A non-secret summary of a passkey shared with macOS so AutoFill can offer it where its
+/// website asks to sign in.
+struct PasskeyIdentity: Equatable, Sendable {
+    /// The item ID of the login holding the passkey.
+    let id: String
+    /// The website's relying party ID.
+    let relyingParty: String
+    /// The name of the account the passkey signs in to.
+    let userName: String
+    let credentialID: Data
+    /// The website's identifier for the account; empty when the passkey has none.
+    let userHandle: Data
+}
+
 /// Abstracts the macOS AutoFill system APIs: enabled state, suggested credentials, and opening
 /// System Settings. Tests supply a fake implementation to avoid touching system state.
 @MainActor
@@ -23,8 +37,8 @@ protocol AutoFillSystem: AnyObject {
     var isListening: Bool? { get set }
     /// Whether the user has enabled NativeWarden as an AutoFill provider in System Settings.
     func isEnabled() async -> Bool
-    /// Replaces the system's suggested credentials with `identities`.
-    func replaceSuggestions(with identities: [FillIdentity]) async
+    /// Replaces the system's suggested credentials with `identities` and `passkeys`.
+    func replaceSuggestions(with identities: [FillIdentity], passkeys: [PasskeyIdentity]) async
     /// Clears all suggested credentials from the system store.
     func removeSuggestions() async
     /// Whether the system API supports opening AutoFill settings directly.
@@ -53,7 +67,7 @@ final class SystemAutoFill: AutoFillSystem {
             identifier: identity.service, type: identity.serviceIsURL ? .URL : .domain)
     }
 
-    func replaceSuggestions(with identities: [FillIdentity]) async {
+    func replaceSuggestions(with identities: [FillIdentity], passkeys: [PasskeyIdentity]) async {
         guard isAvailable else { return }
         let passwords = identities.map { identity in
             ASPasswordCredentialIdentity(
@@ -70,6 +84,13 @@ final class SystemAutoFill: AutoFillSystem {
                         serviceIdentifier: Self.service(of: identity), label: identity.username,
                         recordIdentifier: identity.id)
                 }
+            }
+            // Third-party passkeys came with macOS 14, as did this way of writing identities.
+            all += passkeys.map { passkey in
+                ASPasskeyCredentialIdentity(
+                    relyingPartyIdentifier: passkey.relyingParty, userName: passkey.userName,
+                    credentialID: passkey.credentialID, userHandle: passkey.userHandle,
+                    recordIdentifier: passkey.id)
             }
             // Ignore write errors; suggestions will be rewritten on the next vault change.
             try? await store.replaceCredentialIdentities(all)
@@ -134,7 +155,8 @@ enum AutoFillPlace {
 
 /// Keeps macOS's AutoFill credential identity store in sync with the vault.
 ///
-/// While unlocked, the store mirrors the vault's logins and updates whenever they change. Locking
+/// While unlocked, the store mirrors the vault's logins and passkeys and updates whenever they
+/// change. Locking
 /// the vault leaves existing suggestions intact so picking one prompts to unlock. Logging out
 /// clears the store. Nothing is written while the provider is disabled in System Settings; the
 /// enabled state is re-checked whenever the user leaves System Settings or brings the app forward.
@@ -142,8 +164,15 @@ enum AutoFillPlace {
 final class FillSuggestions {
     private let core: Core
     private let system: any AutoFillSystem
-    /// The last list written to the system store, if any.
-    private var written: [FillIdentity]?
+    /// What is written to the system store: the vault's logins and its passkeys.
+    private struct Suggested: Equatable {
+        var logins: [FillIdentity] = []
+        var passkeys: [PasskeyIdentity] = []
+        var isEmpty: Bool { logins.isEmpty && passkeys.isEmpty }
+    }
+
+    /// The last lists written to the system store, if any.
+    private var written: Suggested?
     private var isWriting = false
     private var wantsAnother = false
 
@@ -189,13 +218,15 @@ final class FillSuggestions {
     }
 
     private func write() async {
-        let wanted: [FillIdentity]
+        let wanted: Suggested
         switch core.snapshot.screen {
         case .unlocked:
-            guard let identities = core.fillIdentities() else { return }
-            wanted = identities
+            guard let identities = core.fillIdentities(),
+                let passkeys = core.passkeyIdentities()
+            else { return }
+            wanted = Suggested(logins: identities, passkeys: passkeys)
         case .loggedOut:
-            wanted = []
+            wanted = Suggested()
         case .locked:
             return
         }
@@ -203,7 +234,7 @@ final class FillSuggestions {
         if wanted.isEmpty {
             await system.removeSuggestions()
         } else {
-            await system.replaceSuggestions(with: wanted)
+            await system.replaceSuggestions(with: wanted.logins, passkeys: wanted.passkeys)
         }
         written = wanted
     }

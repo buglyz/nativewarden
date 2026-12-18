@@ -86,18 +86,73 @@ enum FillLogins {
     }
 }
 
+/// Pre-encrypted logins with passkeys for `Vector.classic` (generated and verified by Rust
+/// tests): a login with a passkey for `passkeys.example`, a master-password-reprompt login with
+/// one for `guarded-passkeys.example`, and a login for `new.passkeys.example` with none. Each
+/// passkey's public key is kept beside it, to check its signatures against. They guard nothing.
+enum PasskeyLogins {
+    static let passkey = "a55e0000-0000-4000-8000-0000000000a1"
+    static let guarded = "a55e0000-0000-4000-8000-0000000000a2"
+    static let home = "a55e0000-0000-4000-8000-0000000000a3"
+
+    /// What a website keeps of a passkey, and what the system is told of it.
+    struct Kept: Equatable {
+        let id: String
+        let name: String
+        let relyingParty: String
+        let userName: String
+        let credentialID: Data
+        let userHandle: Data
+        /// The public key as a `SubjectPublicKeyInfo` document.
+        let publicKey: Data
+    }
+
+    private static func contents() throws -> [String: Any] {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("core/crates/nw-core/tests/vectors/passkey-logins.json")
+        let parsed = try JSONSerialization.jsonObject(with: Data(contentsOf: file))
+        return try XCTUnwrap(parsed as? [String: Any])
+    }
+
+    /// Cipher JSON objects in server sync format.
+    static func encrypted() throws -> [Any] {
+        try XCTUnwrap(contents()["encrypted"] as? [Any])
+    }
+
+    /// Decodes base64url without padding, as the fixture writes binary values.
+    static func bytes(_ encoded: String) -> Data {
+        var text = encoded.replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+        return Data(base64Encoded: text) ?? Data()
+    }
+
+    /// The passkey of the login with `id`.
+    static func kept(_ id: String) throws -> Kept {
+        let all = try XCTUnwrap(contents()["passkeys"] as? [[String: String]])
+        let one = try XCTUnwrap(all.first { $0["id"] == id })
+        return Kept(
+            id: id, name: one["name"] ?? "", relyingParty: one["rp_id"] ?? "",
+            userName: one["user_name"] ?? "", credentialID: bytes(one["credential_id"] ?? ""),
+            userHandle: bytes(one["user_handle"] ?? ""), publicKey: bytes(one["public_key"] ?? ""))
+    }
+}
+
 /// Creates an unlocked `Core` seeded from a Bitwarden test vector on disk without a server.
 /// Local reads and unlocking work offline; server requests fail with a network error.
 @MainActor
 ///
 /// - Parameters:
 ///   - withFillLogins: Include the AutoFill/Auto-Type login fixtures (`FillLogins`).
+///   - withPasskeys: Include the logins with passkeys (`PasskeyLogins`).
 ///   - withSshKey: Include the SSH key fixture (`SshKeyFixture`).
 ///   - hostsAgent: Whether to start the local `nw`/SSH agent sockets in the data directory.
 ///   - place: Optional callback receiving the temporary data directory path.
 func makeUnlockedCore(
     in test: XCTestCase, vector name: String = Vector.classic, withSshKey: Bool = false,
     withFillLogins: Bool = false,
+    withPasskeys: Bool = false,
     hostsAgent: Bool = false,
     told place: ((URL) -> Void)? = nil
 ) throws -> Core {
@@ -149,7 +204,8 @@ func makeUnlockedCore(
             ] as [String: Any],
             "folders": encrypted("folders"),
             "ciphers": encrypted("ciphers") + (withSshKey ? [try SshKeyFixture().encrypted] : [])
-                + (withFillLogins ? try FillLogins.encrypted() : []),
+                + (withFillLogins ? try FillLogins.encrypted() : [])
+                + (withPasskeys ? try PasskeyLogins.encrypted() : []),
         ] as [String: Any],
     ]
 
@@ -767,8 +823,10 @@ final class FakeAutoFill: AutoFillSystem {
     var isListening: Bool?
     var enabled = true
     var canShowSettings = true
-    /// Snapshots passed to `replaceSuggestions(with:)`, in order.
+    /// Snapshots passed to `replaceSuggestions(with:passkeys:)`, in order.
     private(set) var written: [[FillIdentity]] = []
+    /// The passkeys passed along with each of them.
+    private(set) var writtenPasskeys: [[PasskeyIdentity]] = []
     /// Number of times `removeSuggestions()` was called.
     private(set) var removals = 0
     /// Number of times `showSettings()` was called.
@@ -776,8 +834,9 @@ final class FakeAutoFill: AutoFillSystem {
 
     func isEnabled() async -> Bool { enabled }
 
-    func replaceSuggestions(with identities: [FillIdentity]) async {
+    func replaceSuggestions(with identities: [FillIdentity], passkeys: [PasskeyIdentity]) async {
         written.append(identities)
+        writtenPasskeys.append(passkeys)
     }
 
     func removeSuggestions() async {

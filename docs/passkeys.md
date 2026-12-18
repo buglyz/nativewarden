@@ -2,7 +2,11 @@
 
 NativeWarden signs in to websites and apps with the passkeys kept in your vault, and saves new ones there. A passkey lives in a login item exactly as Bitwarden's own clients store one, so a passkey made in NativeWarden works in Bitwarden's apps and the other way around.
 
-`nw get ITEM --json` lists a login's passkey and when it was created, and `nw edit ITEM --remove-passkey` removes it. Removing it does not tell the website, which goes on expecting it, so sign in another way first if it is your only one.
+Where passkeys are offered:
+
+- **Safari and Mac apps**, through macOS AutoFill on macOS 14 or later: see [AutoFill](../macos/README.md#autofill).
+
+The macOS app shows that a login has a passkey and when it was created, and `nw get ITEM --json` lists it. A passkey can be removed in the item editor, or with `nw edit ITEM --remove-passkey`. Removing it does not tell the website, which goes on expecting it, so sign in another way first if it is your only one.
 
 ## What is stored
 
@@ -28,3 +32,7 @@ A WebAuthn ceremony has a client, which knows which website is asking and writes
 
 - **System AutoFill:** macOS is the client. It has checked which website or app is asking, and hands the extension a relying party ID and the hash of the client data. The extension passes both to the app over the AutoFill socket, where each end has checked the other's code signature. Those requests are accepted only there: on the socket `nw` uses, a passkey can only be used through the browser requests below.
 - **The browser extension:** the extension relays what a page asked of `navigator.credentials`, with the tab's address as the browser reports it. The core does what a browser does before it lets a page use WebAuthn: the page must be served over HTTPS (or from `localhost`) under a domain name, and may name only its own host or a parent domain of it that is not a public suffix, so `login.example.com` may ask for the passkeys of `example.com`, and no page can ask for another website's. Then the core writes the client data itself, with that page's origin in it, and the passkey signs it. A signature made for one page is of no use to another, because the website checks the origin it was made for.
+
+## What is missing
+
+See [what is missing](what-is-missing.md#what-is-missing) for the limits: among them passkeys in other browsers and on Windows, and creating passkeys in accounts that use Bitwarden's newer encryption.

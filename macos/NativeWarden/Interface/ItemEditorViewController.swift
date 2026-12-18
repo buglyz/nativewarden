@@ -645,13 +645,22 @@ final class ItemEditorViewController: NSViewController, NSTextFieldDelegate, NST
         var removeButton: NSButton?
         if field.canRemove {
             let remove = NSButton.symbol(
-                .removeRow, described: String(localized: "Remove"), side: 22, pointSize: 13,
+                .removeRow,
+                described: field.role == .passkey
+                    ? String(localized: "Remove Passkey") : String(localized: "Remove"),
+                side: 22, pointSize: 13,
                 target: self, action: #selector(removeField(_:)))
             remove.contentTintColor = .systemRed
             remove.tag = index
             remove.named(name + ".remove")
             inputs.append(remove)
-            removeButton = remove
+            if removable {
+                removeButton = remove
+            } else {
+                // A row that can be removed among rows that cannot, as a login's passkey is,
+                // has its button at its end; there is no column of them to put it in.
+                trailing.append(remove)
+            }
         }
         return formRow(
             removeButton: removeButton, reservesRemoveSlot: removable, label: label,

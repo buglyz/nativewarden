@@ -2,10 +2,13 @@ import AuthenticationServices
 
 /// AutoFill credential provider entry point loaded by macOS (`NSExtensionPrincipalClass`).
 ///
-/// The system interacts with the extension in two ways:
-/// - **QuickType / inline suggestion:** Requests a specific login without UI first, falling back
-///   to UI if the vault is locked or the item requires master password reprompt.
-/// - **Credential list:** Prompts the user to pick from matching logins or verification codes.
+/// The system interacts with the extension in three ways:
+/// - **QuickType / inline suggestion:** Requests a specific login or passkey without UI first,
+///   falling back to UI if the vault is locked or the item requires master password reprompt.
+/// - **Credential list:** Prompts the user to pick from matching logins, verification codes, or
+///   passkeys.
+/// - **Passkey registration:** Asks where to save a passkey a website wants to create
+///   (macOS 14 and later, like every passkey request).
 ///
 /// All UI and app communication are handled by `FillViewController`; this class bridges
 /// AuthenticationServices requests and responses.
@@ -31,6 +34,38 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         show(.code, record: nil, for: serviceIdentifiers)
     }
 
+    /// A website asks to sign in with a passkey and the user chose NativeWarden from the
+    /// system's list: offer the website's passkeys, and its logins for a password instead.
+    @available(macOS 14.0, *)
+    override func prepareCredentialList(
+        for serviceIdentifiers: [ASCredentialServiceIdentifier],
+        requestParameters: ASPasskeyCredentialRequestParameters
+    ) {
+        let request = FillViewController.PasskeyRequest(
+            relyingParty: requestParameters.relyingPartyIdentifier,
+            clientDataHash: requestParameters.clientDataHash,
+            allowed: requestParameters.allowedCredentials)
+        show(.passkey(request), record: nil, for: serviceIdentifiers)
+    }
+
+    /// A website asks to create a passkey: ask which login keeps it, then create and save it.
+    @available(macOS 14.0, *)
+    override func prepareInterface(forPasskeyRegistration registrationRequest: any ASCredentialRequest) {
+        guard let request = registrationRequest as? ASPasskeyCredentialRequest,
+            let identity = request.credentialIdentity as? ASPasskeyCredentialIdentity
+        else {
+            return cancel(.failed)
+        }
+        var new = NewPasskey(
+            relyingParty: identity.relyingPartyIdentifier, userName: identity.userName,
+            userHandle: identity.userHandle, clientDataHash: request.clientDataHash)
+        new.algorithms = request.supportedAlgorithms.map(\.rawValue)
+        if #available(macOS 15.0, *) {
+            new.excluded = request.excludedCredentials?.map(\.credentialID) ?? []
+        }
+        show(.newPasskey(new), record: nil, for: [identity.serviceIdentifier])
+    }
+
     // MARK: Silent Fulfillment
 
     // Legacy macOS 13 entry point (passwords only).
@@ -47,7 +82,9 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         guard let wanted = Self.wanted(by: credentialRequest) else {
             return cancel(.failed)
         }
-        giveQuietly(wanted, record: credentialRequest.credentialIdentity.recordIdentifier)
+        // A passkey is found by its credential ID, which its request carries.
+        let record = credentialRequest.credentialIdentity.recordIdentifier
+        giveQuietly(wanted, record: credentialRequest.type == .passkeyAssertion ? record ?? "" : record)
     }
 
     // MARK: Interactive Fulfillment
@@ -73,11 +110,22 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
 
     // MARK: Request Handling
 
-    /// Maps an `ASCredentialRequest` to a supported credential type (passkeys are not supported).
+    /// Maps an `ASCredentialRequest` to what it asks for: a password, a verification code, or a
+    /// signature by the passkey the user chose in the system's list.
     @available(macOS 14.0, *)
     private static func wanted(by request: any ASCredentialRequest) -> FillViewController.Wanted? {
         if request.type == .password {
             return .password
+        }
+        if request.type == .passkeyAssertion {
+            guard let request = request as? ASPasskeyCredentialRequest,
+                let identity = request.credentialIdentity as? ASPasskeyCredentialIdentity
+            else { return nil }
+            return .passkey(
+                FillViewController.PasskeyRequest(
+                    relyingParty: identity.relyingPartyIdentifier,
+                    clientDataHash: request.clientDataHash,
+                    credentialID: identity.credentialID))
         }
         if #available(macOS 15.0, *), request.type == .oneTimeCode {
             return .code
@@ -108,7 +156,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             let outcome = await FillViewController.withoutInterface(
                 filler: filler, wanted: wanted, record: record)
             if let outcome {
-                complete(outcome)
+                complete(outcome, of: wanted)
             } else {
                 cancel(.userInteractionRequired)
             }
@@ -126,7 +174,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             filler: filler, wanted: wanted, record: record,
             subject: identifiers.first.map(Self.subject)
         ) { [weak self] outcome in
-            self?.complete(outcome)
+            self?.complete(outcome, of: wanted)
         }
         fill.openApp = Self.openApp
         addChild(fill)
@@ -135,8 +183,31 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         fill.start()
     }
 
-    private func complete(_ outcome: FillViewController.Outcome) {
+    private func complete(
+        _ outcome: FillViewController.Outcome, of wanted: FillViewController.Wanted
+    ) {
         switch outcome {
+        case .passkey(let assertion):
+            guard #available(macOS 14.0, *), case .passkey(let request) = wanted else {
+                return cancel(.failed)
+            }
+            extensionContext.completeAssertionRequest(
+                using: ASPasskeyAssertionCredential(
+                    userHandle: assertion.userHandle, relyingParty: request.relyingParty,
+                    signature: assertion.signature, clientDataHash: request.clientDataHash,
+                    authenticatorData: assertion.authenticatorData,
+                    credentialID: assertion.credentialID),
+                completionHandler: nil)
+        case .newPasskey(let created):
+            guard #available(macOS 14.0, *), case .newPasskey(let new) = wanted else {
+                return cancel(.failed)
+            }
+            extensionContext.completeRegistrationRequest(
+                using: ASPasskeyRegistrationCredential(
+                    relyingParty: new.relyingParty, clientDataHash: new.clientDataHash,
+                    credentialID: created.credentialID,
+                    attestationObject: created.attestationObject),
+                completionHandler: nil)
         case .password(let username, let password):
             extensionContext.completeRequest(
                 withSelectedCredential: ASPasswordCredential(user: username, password: password),

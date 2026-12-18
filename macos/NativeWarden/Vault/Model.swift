@@ -440,6 +440,9 @@ enum FieldRole: Equatable, Sendable {
     case sendDisabled
     /// User-defined custom field linked to one of the item's built-in fields by numeric ID.
     case customLinked
+    /// The login's passkey (when it was created when viewing, its website when editing, where
+    /// it can only be removed). Its private key is never in the app's hands.
+    case passkey
 }
 
 /// User command whose availability (`Snapshot.can`) and visibility (`Snapshot.offers`) are

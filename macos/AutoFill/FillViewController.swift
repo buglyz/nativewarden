@@ -1,8 +1,8 @@
 import AppKit
 
 /// Interactive UI for the macOS AutoFill extension: handles unlocking the vault, picking a
-/// login or verification code, master password reprompt, and status screens when the host app
-/// is unavailable.
+/// login, verification code, or passkey, choosing where a new passkey is saved, master password
+/// reprompt, and status screens when the host app is unavailable.
 ///
 /// The extension holds no vault data itself and queries the running NativeWarden app over a
 /// `Filler` IPC connection. Used both by `CredentialProviderViewController` and in unit tests.
@@ -16,16 +16,40 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
         case password
         /// TOTP verification code.
         case code
+        /// Signing in to a website with a passkey.
+        case passkey(PasskeyRequest)
+        /// Saving a passkey a website asked to create.
+        case newPasskey(NewPasskey)
+    }
+
+    /// A website's request to sign in with a passkey, as the system's WebAuthn client makes it.
+    struct PasskeyRequest: Equatable, Sendable {
+        /// The website's relying party ID.
+        let relyingParty: String
+        /// SHA-256 hash of the client data the passkey signs.
+        let clientDataHash: Data
+        /// Credential IDs the website allows; empty allows any passkey that needs no naming.
+        var allowed: [Data] = []
+        /// The passkey already chosen in the system's own list, if one was.
+        var credentialID: Data? = nil
     }
 
     /// Final result returned to AuthenticationServices.
     enum Outcome: Equatable, Sendable {
         case password(username: String, password: String)
         case code(String)
+        /// A passkey signed in.
+        case passkey(PasskeyAssertion)
+        /// A new passkey was created and saved.
+        case newPasskey(PasskeyCreated)
         case cancelled
         /// The requested credential ID no longer exists in the vault.
         case notFound
     }
+
+    /// The row that stands for saving a new passkey in a login of its own. It has no item ID.
+    static let newLogin = FillCandidate(
+        id: "", name: String(localized: "New Login"), username: nil, asksAgain: false)
 
     /// Current UI state displayed in the sheet.
     enum Screen: Equatable {
@@ -53,6 +77,8 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
     private var isGiving = false
     /// Specific login ID requested from an inline suggestion, or `nil` when showing the picker list.
     private let record: String?
+    /// The row waiting for the master password while `screen` is `.asksAgain`.
+    private var asked: FillCandidate?
     /// Hostname or domain displayed in the header subtitle.
     private let subject: String?
 
@@ -270,13 +296,19 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
                 case (.password, nil): String(localized: "Choose a login")
                 case (.code, let subject?): String(localized: "Verification codes for \(subject)")
                 case (.code, nil): String(localized: "Choose a verification code")
+                case (.passkey(let request), _):
+                    String(localized: "Sign in to \(request.relyingParty)")
+                case (.newPasskey(let new), _) where new.userName.isEmpty:
+                    String(localized: "Save a passkey for \(new.relyingParty)")
+                case (.newPasskey(let new), _):
+                    String(
+                        localized: "Save a passkey for \(new.userName) at \(new.relyingParty)")
                 }
-            primaryButton.title =
-                wanted == .code ? String(localized: "Fill Code") : String(localized: "Fill")
             tableView.reloadData()
             if !rows.isEmpty {
                 tableView.selectRowIndexes([0], byExtendingSelection: false)
             }
+            primaryButton.title = primaryTitle(for: selected)
             emptyLabel.isHidden = !rows.isEmpty
             emptyLabel.stringValue =
                 searchField.stringValue.isEmpty
@@ -287,8 +319,7 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
         case .asksAgain:
             messageLabel.stringValue = String(
                 localized: "This login requires your master password.")
-            primaryButton.title =
-                wanted == .code ? String(localized: "Fill Code") : String(localized: "Fill")
+            primaryButton.title = primaryTitle(for: asked)
         }
         setBusy(false)
         if asksPassword {
@@ -340,6 +371,18 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
         watcher = nil
     }
 
+    /// What the primary button does with `row`: fill it, sign in with it, or save into it.
+    private func primaryTitle(for row: FillCandidate?) -> String {
+        switch wanted {
+        case .password: String(localized: "Fill")
+        case .code: String(localized: "Fill Code")
+        // The list for a passkey request also offers the website's logins, for a password.
+        case .passkey where row.map({ $0.passkey == nil }) == true: String(localized: "Fill")
+        case .passkey: String(localized: "Sign In")
+        case .newPasskey: String(localized: "Save Passkey")
+        }
+    }
+
     private func setBusy(_ busy: Bool) {
         isBusy = busy
         if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
@@ -386,19 +429,61 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
 
     /// Once unlocked, fulfills the requested `record` directly or loads the login picker list.
     private func proceed() async {
-        if let record {
-            await give(record, password: nil)
+        if case .passkey(let request) = wanted, let credentialID = request.credentialID {
+            // The passkey was chosen in the system's own list.
+            let chosen = FillCandidate(
+                id: record ?? "", name: "", username: nil, asksAgain: false,
+                passkey: credentialID)
+            await give(chosen, password: nil)
+        } else if let record, wanted == .password || wanted == .code {
+            let chosen = FillCandidate(id: record, name: "", username: nil, asksAgain: false)
+            await give(chosen, password: nil)
         } else {
             await list(search: "")
         }
     }
 
+    /// Loads what the list offers for `search`: logins, the website's passkeys followed by its
+    /// logins, or the logins a new passkey could be saved in after a row for a new login.
+    private func found(search: String) async -> [FillCandidate]? {
+        switch wanted {
+        case .password:
+            return await filler.candidates(search: search)
+        case .code:
+            // When filling a verification code, filter to logins that have TOTP configured.
+            return await filler.candidates(search: search, withCode: true)
+        case .passkey(let request):
+            // A passkey is for its own website, so looking for something else finds logins.
+            guard search.isEmpty else { return await filler.candidates(search: search) }
+            guard
+                let passkeys = await filler.passkeys(
+                    relyingParty: request.relyingParty, allowed: request.allowed),
+                let logins = await filler.candidates()
+            else { return nil }
+            return passkeys + logins
+        case .newPasskey(let new):
+            guard
+                let homes = await filler.passkeyHomes(
+                    relyingParty: new.relyingParty, search: search)
+            else { return nil }
+            return (search.isEmpty ? [Self.newLogin] : []) + homes
+        }
+    }
+
     private func list(search: String) async {
-        // When filling a verification code, filter to logins that have TOTP configured.
-        guard let found = await filler.candidates(search: search, withCode: wanted == .code)
-        else {
-            // Re-check app state if the vault locked or the app exited mid-request.
-            await refresh()
+        guard let found = await found(search: search) else {
+            // The vault locked or the app exited mid-request: show how things stand now. If it
+            // is still unlocked, the app refused, as it does a passkey for a vault it cannot
+            // write to; say why instead of asking again.
+            guard await filler.state() == .unlocked else {
+                await refresh()
+                return
+            }
+            let why = await filler.message()
+            rows = []
+            show(
+                .list,
+                problem: why ?? String(localized: "Could not complete the request."))
             return
         }
         // Ignore stale results if the query changed or a credential was already chosen.
@@ -414,35 +499,73 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
         report(outcome)
     }
 
-    private func give(_ id: String, password: String?) async {
+    /// Fulfills the request with `row`: fills its login, signs in with its passkey, or saves the
+    /// new passkey in it.
+    private func give(_ row: FillCandidate, password: String?) async {
         isGiving = true
         defer { isGiving = false }
         setBusy(true)
+        switch wanted {
+        case .passkey(let request):
+            guard let credentialID = row.passkey else {
+                // A login chosen from a passkey request's list, for its password.
+                return await fill(row, password: password, as: .password)
+            }
+            let signed = await filler.passkeyAssertion(
+                relyingParty: request.relyingParty, credentialID: credentialID,
+                clientDataHash: request.clientDataHash, password: password)
+            switch signed {
+            case .success(let assertion): finish(.passkey(assertion))
+            case .failure(let problem): await failed(problem, with: row)
+            }
+        case .newPasskey(let new):
+            let made = await filler.passkeyCreation(
+                new, home: row.id.isEmpty ? nil : row.id, password: password)
+            switch made {
+            case .success(let created): finish(.newPasskey(created))
+            case .failure(let problem): await failed(problem, with: row)
+            }
+        case .password, .code:
+            await fill(row, password: password, as: wanted)
+        }
+    }
+
+    /// Fetches the credential of the login `row` and reports its password or its code.
+    private func fill(_ row: FillCandidate, password: String?, as wanted: Wanted) async {
         // Pass `wanted` so the host app knows whether to offer a follow-up TOTP panel after
         // filling a password, or dismiss an existing offer after filling a code.
-        switch await filler.credential(id: id, password: password, wanted: wanted) {
+        switch await filler.credential(id: row.id, password: password, wanted: wanted) {
         case .success(let credential):
-            switch wanted {
-            case .password:
-                finish(.password(username: credential.username, password: credential.password))
-            case .code:
+            if wanted == .code {
                 if let code = credential.code {
                     finish(.code(code))
                 } else {
                     showProblem(String(localized: "This login has no verification code."))
                 }
+            } else {
+                finish(.password(username: credential.username, password: credential.password))
             }
-        case .failure(.passwordRequired):
-            show(.asksAgain(id))
-        case .failure(.wrongPassword):
-            show(.asksAgain(id), problem: String(localized: "Incorrect master password."))
-        case .failure(.locked), .failure(.unreachable):
+        case .failure(let problem):
+            await failed(problem, with: row)
+        }
+    }
+
+    /// Shows why the host app did not fulfill the request with `row`, or asks for what it needs.
+    private func failed(_ problem: FillProblem, with row: FillCandidate) async {
+        switch problem {
+        case .passwordRequired:
+            asked = row
+            show(.asksAgain(row.id))
+        case .wrongPassword:
+            asked = row
+            show(.asksAgain(row.id), problem: String(localized: "Incorrect master password."))
+        case .locked, .unreachable:
             await refresh()
-        case .failure(.notFound) where record != nil:
+        case .notFound where record != nil:
             finish(.notFound)
-        case .failure(.notFound):
+        case .notFound:
             showProblem(String(localized: "This login is no longer in your vault."))
-        case .failure(.other(let message)):
+        case .other(let message):
             showProblem(message.isEmpty ? String(localized: "Could not complete the request.") : message)
         }
     }
@@ -493,14 +616,29 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
         filler: Filler, wanted: Wanted, record: String
     ) async -> Outcome? {
         guard await filler.state() == .unlocked else { return nil }
+        switch wanted {
+        case .passkey(let request):
+            guard let credentialID = request.credentialID else { return nil }
+            let signed = await filler.passkeyAssertion(
+                relyingParty: request.relyingParty, credentialID: credentialID,
+                clientDataHash: request.clientDataHash)
+            switch signed {
+            case .success(let assertion): return .passkey(assertion)
+            case .failure(.notFound): return .notFound
+            case .failure: return nil
+            }
+        case .newPasskey:
+            // Where a new passkey goes is always asked.
+            return nil
+        case .password, .code:
+            break
+        }
         switch await filler.credential(id: record, wanted: wanted) {
         case .success(let credential):
-            switch wanted {
-            case .password:
-                return .password(username: credential.username, password: credential.password)
-            case .code:
+            if wanted == .code {
                 return credential.code.map(Outcome.code) ?? .notFound
             }
+            return .password(username: credential.username, password: credential.password)
         case .failure(.notFound):
             return .notFound
         case .failure:
@@ -525,12 +663,12 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
             Task { await unlock() }
         case .list:
             if let selected {
-                Task { await give(selected.id, password: nil) }
+                Task { await give(selected, password: nil) }
             }
-        case .asksAgain(let id):
+        case .asksAgain:
             let password = passwordField.stringValue
-            if !password.isEmpty {
-                Task { await give(id, password: password) }
+            if let asked, !password.isEmpty {
+                Task { await give(asked, password: password) }
             }
         case .waiting, .incompatible:
             break
@@ -580,13 +718,24 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
         let name = NSTextField(labelWithString: login.name)
         name.font = .systemFont(ofSize: 13, weight: .medium)
         name.lineBreakMode = .byTruncatingTail
+        let isNewLogin = login == Self.newLogin
         let username = NSTextField(
-            labelWithString: login.username ?? String(localized: "No username"))
+            labelWithString: isNewLogin
+                ? String(localized: "Save the passkey in a login of its own")
+                : login.username ?? String(localized: "No username"))
         username.font = .systemFont(ofSize: 11)
         username.textColor = .secondaryLabelColor
         username.lineBreakMode = .byTruncatingMiddle
         let text = column([name, username], spacing: 1)
         var parts: [NSView] = [text, spacer()]
+        if login.passkey != nil {
+            let passkey = NSImageView()
+            passkey.image = NSImage(
+                systemSymbolName: "person.badge.key.fill",
+                accessibilityDescription: String(localized: "Passkey"))
+            passkey.contentTintColor = .secondaryLabelColor
+            parts.append(passkey)
+        }
         if login.asksAgain {
             let guarded = NSImageView()
             guarded.image = NSImage(
@@ -612,6 +761,7 @@ final class FillViewController: NSViewController, NSTableViewDataSource, NSTable
     func tableViewSelectionDidChange(_ notification: Notification) {
         if !isBusy, screen == .list {
             primaryButton.isEnabled = tableView.selectedRow >= 0
+            primaryButton.title = primaryTitle(for: selected)
         }
     }
 }

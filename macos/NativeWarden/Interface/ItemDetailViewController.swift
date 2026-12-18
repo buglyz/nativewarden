@@ -673,6 +673,9 @@ final class ItemDetailViewController: NSViewController {
         switch kind {
         case .text: return value
         case .month: return role.choiceLabel(value)
+        // A passkey is shown by when it was made; there is nothing else of it to show.
+        case .moment where role == .passkey:
+            return String(localized: "Created \(FieldRole.momentLabel(value))")
         case .moment: return FieldRole.momentLabel(value)
         case .standsFor:
             // Linked custom fields reference one of the item's built-in fields by numeric ID.
