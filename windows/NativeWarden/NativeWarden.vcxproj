@@ -198,6 +198,7 @@
     <ClInclude Include="Clipboard.h" />
     <ClInclude Include="Core.h" />
     <ClInclude Include="Desktop.h" />
+    <ClInclude Include="ScreenArea.h" />
     <ClInclude Include="Layout.h" />
     <ClInclude Include="Resource.h" />
     <ClInclude Include="Hello.h" />
@@ -253,6 +254,7 @@
     <ClCompile Include="Clipboard.cpp" />
     <ClCompile Include="Core.cpp" />
     <ClCompile Include="Desktop.cpp" />
+    <ClCompile Include="ScreenArea.cpp" />
     <ClCompile Include="Hello.cpp" />
     <ClCompile Include="AutoType.cpp" />
     <ClCompile Include="Startup.cpp" />

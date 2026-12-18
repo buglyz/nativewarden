@@ -8,7 +8,7 @@ NativeWarden is free and open source. It is an unofficial client and is not crea
 
 - **Your full vault in a native desktop app.** Browse logins, cards, identities, secure notes, and SSH keys by type or folder, search as you type, and copy usernames, passwords, or verification codes with one click. Add and edit items of any type, attach files, and mark favorites. Deleted items move to the trash first.
 - **Auto-fill logins.** On macOS, Safari and native apps suggest your logins directly under login fields. In Chrome, Edge, and Firefox, the NativeWarden browser extension fills them in. For apps that do not support auto-fill, such as remote desktop or VPN clients, a keyboard shortcut types your login one field at a time.
-- **Verification codes.** Live authenticator (TOTP) codes update in real time. When a website asks for a code after you fill in a login, NativeWarden displays it in a small floating panel next to the page.
+- **Verification codes.** Live authenticator (TOTP) codes update in real time. To set one up, drag over the QR code a website shows and NativeWarden reads it off your screen. When a website asks for a code after you fill in a login, NativeWarden displays it in a small floating panel next to the page.
 - **Save new logins.** If you enable it in the browser extension, NativeWarden prompts you to save logins you type into websites. Nothing is saved unless you confirm.
 - **System biometric unlock.** Unlock with Touch ID or Apple Watch on macOS, or Windows Hello on Windows. Your master password always works as a fallback.
 - **Automatic locking.** Locks your vault after a period of inactivity, or when your computer sleeps or the screen locks.

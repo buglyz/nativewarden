@@ -31,6 +31,9 @@ namespace winrt::NativeWarden::implementation
         void AddOptions(NwDraft const* draft);
         // Builds the password generator options flyout attached to the Generate split button.
         Microsoft::UI::Xaml::Controls::Flyout GeneratorChoices();
+        // Has the user select the area of the screen that shows a QR code, and the core
+        // read an authenticator key from the picture of it.
+        void ScanKey();
 
         std::shared_ptr<nw::Core> m_core;
         uint32_t m_following{ 0 };
@@ -41,6 +44,9 @@ namespace winrt::NativeWarden::implementation
         uint64_t m_revision{ 0 };
         // Field role just added by the user, so we can focus the new control after rebuild.
         std::optional<NwFieldRole> m_added;
+        // Whether the core has been given a picture to scan and its answer is awaited. A
+        // key it finds is shown in the open once the form is rebuilt with it.
+        bool m_isScanning{ false };
         // First focusable control for each field row, keyed by role.
         std::vector<std::pair<NwFieldRole, Microsoft::UI::Xaml::Controls::Control>> m_firsts;
         Microsoft::UI::Xaml::Controls::Control m_name{ nullptr };

@@ -1,13 +1,15 @@
 # Live UI integration tests against a real Vaultwarden test server: 2FA login, vault
 # browsing, item details, TOTP codes, clipboard clearing, search, master password reprompt,
 # CRUD for all item types, attachments, folders, Sends, settings, password generator,
-# SSH agent, session lock, tampered settings reset, and logout.
+# SSH agent, session lock, tampered settings reset, logout, and scanning an authenticator key
+# from a QR code on the screen.
 #
 # Expects two accounts seeded by `nw-testkit` (normally prepared by `..\live-tests.ps1`):
 # - 2FA + reprompt account: NW_TEST_SERVER, NW_TEST_EMAIL, NW_TEST_PASSWORD, NW_TEST_CODE
 # - Plain account: NW_TEST_PLAIN_EMAIL, NW_TEST_PLAIN_PASSWORD
 #
-# Note: Clipboard tests overwrite the current clipboard contents.
+# Note: Clipboard tests overwrite the current clipboard contents, and selecting an area of the
+# screen to scan moves the real mouse pointer and presses Escape.
 param(
     [Parameter(Mandatory = $true)][ValidateSet('ARM64', 'x64')][string]$Platform,
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release'
@@ -38,6 +40,169 @@ $enDash = [char]0x2013
 $closeQuote = [char]0x201D
 # Short clipboard auto-clear timeout (seconds) used in this test run.
 $clearAfter = 10
+
+# The QR code a website would show for an authenticator key, as rows of dark (#) and light (.)
+# squares. It says `otpauth://totp/Example:octocat?secret=JBSWY3DPEHPK3PXP&issuer=Example`.
+$scannedSecret = 'JBSWY3DPEHPK3PXP'
+$codeSquares = @'
+#######.###.#.#.#..##...##.#..#######
+#.....#....#.##.####.#.###.#..#.....#
+#.###.#..#....##.##..#....#.#.#.###.#
+#.###.#.#.####....#....#.####.#.###.#
+#.###.#.##.###..##....##....#.#.###.#
+#.....#.#.##....##.#.....##.#.#.....#
+#######.#.#.#.#.#.#.#.#.#.#.#.#######
+........#.#.###.....###.#.#..........
+#...#.###.#..#.##..##..#.#########..#
+.#.###.#.#....#...##...##..#..###..#.
+#.##.###.#..#..#...#.#.#....#.#.#.#..
+....##.#.....#####.####.#...#.#..###.
+###.#.#.#.####...#..###.#..#..##..###
+#..#...#....####..#..#.#..##...##..#.
+..##..##..#.#...##..#..#.####...####.
+........##.####.####..#..#.##.#.#.#..
+###...###...#.....##..##..#.#.....###
+###..#.##...###.#..###.#####.####.##.
+..#..##..##.###.###.#..#......#####..
+.#.....#####..#..##..#.#..###.###.#.#
+.#.#.#####.#####.#.#.###...####..###.
+#.##...#####...###.....#######.##..#.
+..#######.#..###..#.######.###....#.#
+#.#..#....##.##.#..###.###.#..#.#.#.#
+##..###.#.##..#.#...#.....#.#.##.####
+#........##.###...##..###..#.#.##.#..
+..#..##.....#.##.###..#...#......##..
+.....#...#...#.###.###..#.####..#..##
+####.###....#.#..##..##.#..##########
+........#...#.......##.#...##...##.##
+#######.#.###.#.##.....#..#.#.#.#.###
+#.....#...##..#####.#.###...#...#.#..
+#.###.#.##.#..#...##..##..#.#######.#
+#.###.#....#..#.##.##..###.#####.....
+#.###.#..#..##..###.###......###.#.#.
+#.....#...####...##..#.#.........###.
+#######.###...##.###.##.#...#.#.#.###
+'@
+# A separate program that shows the code in a window of its own, as a browser would, with
+# each square four pixels wide.
+$stamp = [Guid]::NewGuid().ToString('N').Substring(0, 8)
+$squaresFile = Join-Path ([IO.Path]::GetTempPath()) "nw-code-$stamp.txt"
+$codeFile = Join-Path ([IO.Path]::GetTempPath()) "nw-code-$stamp.ps1"
+[IO.File]::WriteAllText($squaresFile, $codeSquares)
+[IO.File]::WriteAllText($codeFile, @'
+param([string]$Squares, [int]$Left, [int]$Top)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type 'using System.Runtime.InteropServices; public static class Sharp { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+[Sharp]::SetProcessDPIAware() | Out-Null
+$rows = [IO.File]::ReadAllLines($Squares)
+$scale = 4
+$margin = 4 * $scale
+$side = $rows.Count * $scale + 2 * $margin
+$picture = New-Object Drawing.Bitmap $side, $side
+$drawing = [Drawing.Graphics]::FromImage($picture)
+$drawing.Clear([Drawing.Color]::White)
+for ($y = 0; $y -lt $rows.Count; $y++) {
+    for ($x = 0; $x -lt $rows[$y].Length; $x++) {
+        if ($rows[$y][$x] -eq '#') { $drawing.FillRectangle([Drawing.Brushes]::Black, $margin + $x * $scale, $margin + $y * $scale, $scale, $scale) }
+    }
+}
+$form = New-Object Windows.Forms.Form
+$form.Text = 'Set up two-step login'
+$form.StartPosition = 'Manual'
+$form.Left = $Left; $form.Top = $Top
+$form.ClientSize = New-Object Drawing.Size ($side + 48), ($side + 48)
+$form.BackColor = [Drawing.Color]::White
+$shown = New-Object Windows.Forms.PictureBox
+$shown.Image = $picture
+$shown.SizeMode = 'AutoSize'
+$shown.Left = 24; $shown.Top = 24
+$form.Controls.Add($shown)
+[Windows.Forms.Application]::Run($form)
+'@)
+# The program showing the code. Its name must not be `$code`: PowerShell tells no capitals
+# apart, and that is the two-step code this script logs in with.
+$script:CodeWindow = $null
+# Shows the code at ($Left, $Top) on the screen and waits for its window.
+function Start-CodeShown([int]$Left, [int]$Top) {
+    Stop-CodeShown
+    $with = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$codeFile`" -Squares `"$squaresFile`" -Left $Left -Top $Top"
+    $script:CodeWindow = Start-Process -FilePath 'powershell.exe' -ArgumentList $with -PassThru
+    $deadline = (Get-Date).AddSeconds(30)
+    while ($script:CodeWindow.MainWindowHandle -eq 0) {
+        if ($script:CodeWindow.HasExited) { throw 'The window showing the QR code exited during startup.' }
+        if ((Get-Date) -gt $deadline) { throw 'The window showing the QR code did not appear within 30 seconds.' }
+        Start-Sleep -Milliseconds 200
+        $script:CodeWindow.Refresh()
+    }
+}
+function Stop-CodeShown {
+    if ($script:CodeWindow -and -not $script:CodeWindow.HasExited) { Stop-Process -Id $script:CodeWindow.Id -Force -ErrorAction SilentlyContinue }
+    $script:CodeWindow = $null
+}
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class NwSelecting {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int which, out int value, int size);
+}
+"@
+# The window that dims the screen while an area of it is being selected, if there is one.
+function Find-Selecting {
+    $found = [NwSelecting]::FindWindow('NativeWardenScreenArea', $null)
+    if ($found -ne [IntPtr]::Zero) { $found }
+}
+# Whether the app's main window is cloaked: off the screen, though not hidden.
+function Test-OutOfSight {
+    $cloaked = 0
+    [NwSelecting]::DwmGetWindowAttribute([IntPtr]$script:App.MainWindowHandle, 14, [ref]$cloaked, 4) | Out-Null
+    $cloaked -ne 0
+}
+# Presses and lets go of a key with real keyboard input.
+function Send-Key([byte]$Key) {
+    [NwSelecting]::keybd_event($Key, 0, 0, [UIntPtr]::Zero)
+    [NwSelecting]::keybd_event($Key, 0, 2, [UIntPtr]::Zero)
+}
+# Saves a picture of the whole primary screen, as the user sees it, when NW_RENDER_DIR is set.
+function Save-Screen([string]$Name) {
+    if (-not $env:NW_RENDER_DIR) { return }
+    Start-Sleep -Milliseconds 300
+    New-Item -ItemType Directory -Force $env:NW_RENDER_DIR | Out-Null
+    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bitmap = New-Object Drawing.Bitmap $bounds.Width, $bounds.Height
+    [Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($bounds.Location, [Drawing.Point]::Empty, $bounds.Size)
+    $bitmap.Save((Join-Path $env:NW_RENDER_DIR "$Name.png"), [Drawing.Imaging.ImageFormat]::Png)
+}
+# Drags the real mouse from one point of the screen to another, and moves the pointer away.
+# With -Pictured, saves a picture of the screen before letting go.
+function Invoke-Dragged([int]$FromX, [int]$FromY, [int]$ToX, [int]$ToY, [string]$Pictured = '') {
+    [NwWindow]::SetCursorPos($FromX, $FromY) | Out-Null
+    Start-Sleep -Milliseconds 150
+    [NwWindow]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+    foreach ($part in 1..8) {
+        [NwWindow]::SetCursorPos([int]($FromX + ($ToX - $FromX) * $part / 8), [int]($FromY + ($ToY - $FromY) * $part / 8)) | Out-Null
+        Start-Sleep -Milliseconds 40
+    }
+    if ($Pictured) { Save-Screen $Pictured }
+    [NwWindow]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 200
+    Move-PointerAway
+}
+# The six-digit code an authenticator key makes for the 30 seconds numbered $Slot (RFC 6238).
+function Get-CodeAt([string]$Secret, [long]$Slot) {
+    $letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+    $bits = -join ($Secret.ToCharArray() | ForEach-Object { [Convert]::ToString($letters.IndexOf($_), 2).PadLeft(5, '0') })
+    $key = [byte[]](0..([Math]::Floor($bits.Length / 8) - 1) | ForEach-Object { [Convert]::ToByte($bits.Substring($_ * 8, 8), 2) })
+    $counter = [BitConverter]::GetBytes($Slot)
+    [Array]::Reverse($counter)
+    $signed = (New-Object Security.Cryptography.HMACSHA1 (, $key)).ComputeHash($counter)
+    $at = $signed[19] -band 0x0F
+    # Shifting a byte keeps only a byte, so each one is widened first.
+    $four = $signed[$at..($at + 3)] | ForEach-Object { [int]$_ }
+    $number = (($four[0] -band 0x7F) -shl 24) -bor ($four[1] -shl 16) -bor ($four[2] -shl 8) -bor $four[3]
+    ($number % 1000000).ToString('000000')
+}
 
 Invoke-Test $Platform $Configuration {
     Step 'checking initial window size and entering credentials'
@@ -1079,12 +1244,81 @@ Invoke-Test $Platform $Configuration {
     Wait-Until 'unlocked vault' { Find 'Items' } 60
     Wait-Until 'initial 3 items' { ((Get-Listed 'Items') -join ', ') -eq 'Example, GitHub, Wifi' } 30
 
+    Step 'giving up on selecting an area of the screen to scan'
+    Invoke-Pressed 'NewButton'
+    Wait-Until 'New item menu' { Find 'NewLogin' } 10
+    Invoke-Pressed 'NewLogin'
+    Wait-Until 'New login editor' { (Get-Said 'EditorTitle') -eq 'New login' } 15
+    Assert-Equal (Get-Said 'Field2.Scan') 'Scan QR code on screen' 'Scan button name'
+    Assert-True (-not (Find 'Field0.Scan') -and -not (Find 'Field1.Scan') -and -not (Find 'Field3.Scan')) 'only the authenticator key offers a scan'
+    Set-Typed 'EditorName' 'Scanned'
+    Send-CameBack
+    # The screen is dimmed for dragging out an area, and the app's own window is out of
+    # sight without being hidden, so that what is under it can be selected.
+    Invoke-Pressed 'Field2.Scan'
+    Wait-Until 'screen dimmed for selecting' { Find-Selecting } 10
+    Wait-Until 'selection has the keyboard' { [NwWindow]::GetForegroundWindow() -eq (Find-Selecting) } 10
+    Assert-True (Test-OutOfSight) 'app window is out of sight while selecting'
+    Assert-True ([NwWindow]::IsWindowVisible($script:App.MainWindowHandle)) 'app window is not hidden while selecting'
+    Save-Screen 'scan-selecting'
+    # A press let go where it began selects nothing; Escape gives up.
+    Invoke-Dragged 300 300 300 300
+    Assert-True (Find-Selecting) 'a click without a drag goes on selecting'
+    Send-Key 0x1B
+    Wait-Until 'selection ended' { -not (Find-Selecting) } 10
+    Wait-Until 'app window back in front' { -not (Test-OutOfSight) -and (Test-InFront) } 10
+    Assert-True (-not (Get-Reported 'ProblemBar')) 'giving up is not a problem'
+    Assert-True (-not (Test-Ticked 'Field2.Reveal')) 'nothing scanned, so nothing shown'
+
+    Step 'selecting an area with no QR code in it'
+    $rect = New-Object NwWindow+RECT
+    [NwWindow]::GetWindowRect($script:App.MainWindowHandle, [ref]$rect) | Out-Null
+    Invoke-Pressed 'Field2.Scan'
+    Wait-Until 'screen dimmed for selecting' { Find-Selecting } 10
+    # Where the app's own window is: what is under it has no code, and the core says so.
+    Invoke-Dragged ($rect.Left + 200) ($rect.Top + 200) ($rect.Left + 520) ($rect.Top + 420)
+    Wait-Until 'selection ended' { -not (Find-Selecting) } 10
+    Wait-Until 'no code found' { (Get-Reported 'ProblemBar') -like '*no QR code was found in the selected area*' } 20
+    Assert-True (-not (Test-OutOfSight)) 'app window is back in sight'
+    Assert-True (-not (Test-Ticked 'Field2.Reveal')) 'nothing scanned, so nothing shown'
+    Save-Picture 'editor-scan-failed'
+
+    Step 'scanning an authenticator key from a QR code behind the app window'
+    # The page with the code is under NativeWarden's own window, where it usually is when
+    # the user comes back to the app to scan it.
+    Start-CodeShown ($rect.Left + 80) ($rect.Top + 80)
+    Send-CameBack
+    Wait-Until 'app window in front of the code' { Test-InFront } 10
+    Invoke-Pressed 'Field2.Scan'
+    Wait-Until 'screen dimmed for selecting' { Find-Selecting } 10
+    $shown = New-Object NwWindow+RECT
+    [NwWindow]::GetWindowRect($script:CodeWindow.MainWindowHandle, [ref]$shown) | Out-Null
+    Invoke-Dragged ($shown.Right - 12) ($shown.Bottom - 12) ($shown.Left + 12) ($shown.Top + 12) -Pictured 'scan-dragging'
+    Wait-Until 'selection ended' { -not (Find-Selecting) } 10
+    # A scanned key is shown in the open, and what the last scan complained of is taken back.
+    Wait-Until 'scanned key shown' { Test-Ticked 'Field2.Reveal' } 20
+    Assert-True (-not (Get-Reported 'ProblemBar')) 'no complaint after a key was scanned'
+    Assert-True (-not (Test-OutOfSight) -and (Test-InFront)) 'app window is back in front'
+    Save-Picture 'editor-scanned'
+    Stop-CodeShown
+    Invoke-Pressed 'Save'
+    Wait-Until 'Scanned detail loaded' { (Get-Said 'DetailName') -eq 'Scanned' } 60
+    # The saved key makes the codes that the key in the QR code makes.
+    $field = 0..3 | Where-Object { (Get-Said "Field$_.Label") -eq 'Verification code' } | Select-Object -First 1
+    Assert-True ($null -ne $field) 'saved login has a verification code'
+    $slot = [long][Math]::Floor([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / 30)
+    $expected = ($slot - 1), $slot, ($slot + 1) | ForEach-Object { Get-CodeAt $scannedSecret $_ }
+    $said = (Get-Said "Field$field.Value") -replace ' ', ''
+    Assert-True ($expected -contains $said) "verification code '$said' comes from the scanned key"
+
     Step 'copying password and closing app'
     Select-Listed 'Items' 'GitHub'
     Wait-Until 'GitHub detail loaded' { (Get-Said 'DetailName') -eq 'GitHub' } 15
     Invoke-Pressed 'Field1.Copy'
     Wait-Until 'password on clipboard' { (Get-Copied) -eq 'correct horse battery staple' } 10
 } $null
+Stop-CodeShown
+Remove-Item -LiteralPath $squaresFile, $codeFile -Force -ErrorAction SilentlyContinue
 if (Get-Copied) {
     Write-Host '::error::Copied secret remained on the clipboard after closing the app.'
     exit 1

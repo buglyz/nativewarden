@@ -661,6 +661,18 @@ namespace nw
         nw_app_draft_generate_ssh_key(m_app);
     }
 
+    void Core::ScanDraftKey(ScreenPicture const* picture)
+    {
+        if (!picture)
+        {
+            nw_app_draft_scan_totp(m_app, nullptr);
+            return;
+        }
+        // The core copies the pixels before the call returns.
+        NwPicture lent{ picture->pixels.data(), picture->width, picture->height, picture->stride };
+        nw_app_draft_scan_totp(m_app, &lent);
+    }
+
     // Called by the core on a background thread to marshal work onto the UI thread.
     void Core::Dispatch(void* context, void (*function)(void*), void* argument)
     {

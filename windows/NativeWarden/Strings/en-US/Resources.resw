@@ -698,6 +698,15 @@
   <data name="EditorGenerateKey" xml:space="preserve">
     <value>Generate new key</value>
   </data>
+  <data name="EditorScan" xml:space="preserve">
+    <value>Scan QR code on screen</value>
+  </data>
+  <data name="EditorScanHint" xml:space="preserve">
+    <value>Drag over the QR code. Press Esc to cancel.</value>
+  </data>
+  <data name="EditorScanned" xml:space="preserve">
+    <value>Authenticator key scanned</value>
+  </data>
   <data name="EditorConceal" xml:space="preserve">
     <value>Hide value</value>
   </data>

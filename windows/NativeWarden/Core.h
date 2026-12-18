@@ -34,6 +34,17 @@ namespace nw
         NwDraft* m_draft;
     };
 
+    // What an area of the screen shows, as the pixels the core looks for a QR code in: four
+    // bytes each (blue, green, red, and one unused), in rows `stride` bytes apart from the
+    // top of the area down.
+    struct ScreenPicture
+    {
+        std::vector<uint8_t> pixels;
+        size_t width{};
+        size_t height{};
+        size_t stride{};
+    };
+
     // Immutable snapshot of UI state to render. Freed back to the core on destruction.
     class Snapshot
     {
@@ -357,6 +368,11 @@ namespace nw
         // Generates a password or SSH key into the draft.
         void GenerateDraftPassword();
         void GenerateDraftSshKey();
+        // Has the core look for a QR code in `picture`, which shows the area of the screen
+        // the user selected, and read the authenticator key it holds into the draft. Null
+        // stands for an area that could not be captured. The answer arrives as a new draft
+        // revision, or as a problem if no code in the area holds a key.
+        void ScanDraftKey(ScreenPicture const* picture);
 
     private:
         Core() = default;

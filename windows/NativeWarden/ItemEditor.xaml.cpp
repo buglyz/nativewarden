@@ -5,9 +5,11 @@
 #endif
 
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
 
 #include "Desktop.h"
 #include "GeneratorOptions.xaml.h"
+#include "ScreenArea.h"
 #include "Words.h"
 
 using namespace winrt;
@@ -22,6 +24,7 @@ namespace winrt::NativeWarden::implementation
         // Glyphs for inline field action buttons.
         constexpr wchar_t ShowGlyph[] = L"";
         constexpr wchar_t RemoveGlyph[] = L"";
+        constexpr wchar_t ScanGlyph[] = L"\uED14";
 
         // Monospace font for passwords, keys, and other character-exact values.
         Media::FontFamily FixedWidth()
@@ -133,6 +136,10 @@ namespace winrt::NativeWarden::implementation
         m_firsts.clear();
         m_name = nullptr;
         m_hasBuilt = false;
+        m_isScanning = false;
+        // A selection of an area to scan would otherwise wait over the screen for a draft
+        // that is gone.
+        nw::StopScanningScreen();
     }
 
     void ItemEditor::OnSave(Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
@@ -167,11 +174,22 @@ namespace winrt::NativeWarden::implementation
                 m_name = nullptr;
                 m_hasBuilt = false;
             }
+            // A scan that was awaited, or an area still being selected for one, was for
+            // the draft that has gone.
+            m_isScanning = false;
+            nw::StopScanningScreen();
             m_editing = editing;
             return;
         }
+        // A scan that found no key says so as a problem and rebuilds nothing, so there is
+        // no scanned key to show.
+        if (snapshot.Problem() != NW_PROBLEM_NONE)
+        {
+            m_isScanning = false;
+        }
         // Only rebuild when the draft revision changes (opening, adding/removing a field,
-        // or a core-driven value update such as password generation), never while typing.
+        // or a core-driven value update such as password generation or a scan), never
+        // while typing.
         auto revision = nw_snapshot_draft_revision(raw);
         if (!m_hasBuilt || revision != m_revision || editing != m_editing)
         {
@@ -368,6 +386,28 @@ namespace winrt::NativeWarden::implementation
         return choices;
     }
 
+    void ItemEditor::ScanKey()
+    {
+        if (!m_core)
+        {
+            return;
+        }
+        // Selecting an area of the screen and capturing it is this shell's part; what is in
+        // the picture is for the core to say, as a new draft or as a problem.
+        nw::ScanAreaOfScreen(nw::Word(L"EditorScanHint"), [weak = get_weak(), revision = m_revision](std::optional<nw::ScreenPicture> picture)
+        {
+            // The picture was taken for the draft as it was; a draft that has been closed
+            // or rebuilt since is not the one it is for, as the core would also say.
+            auto self = weak.get();
+            if (!self || !self->m_core || !self->m_hasBuilt || self->m_revision != revision)
+            {
+                return;
+            }
+            self->m_isScanning = true;
+            self->m_core->ScanDraftKey(picture ? &*picture : nullptr);
+        });
+    }
+
     void ItemEditor::AddField(StackPanel const& rows, NwDraft const* draft, size_t index)
     {
         auto role = nw_draft_field_role(draft, index);
@@ -386,6 +426,8 @@ namespace winrt::NativeWarden::implementation
         buttons.Spacing(4);
         buttons.VerticalAlignment(VerticalAlignment::Bottom);
         Control first{ nullptr };
+        // The toggle that shows a single-line secret in the open, where the field has one.
+        Primitives::ToggleButton shows{ nullptr };
 
         // Custom fields have an editable name alongside their value.
         if (nw_draft_field_named(draft, index))
@@ -453,6 +495,7 @@ namespace winrt::NativeWarden::implementation
             reveal.Checked([box](auto&&, auto&&) { box.PasswordRevealMode(PasswordRevealMode::Visible); });
             reveal.Unchecked([box](auto&&, auto&&) { box.PasswordRevealMode(PasswordRevealMode::Hidden); });
             buttons.Children().Append(reveal);
+            shows = reveal;
             break;
         }
         case NW_CONTROL_SECRET_LINES:
@@ -695,6 +738,38 @@ namespace winrt::NativeWarden::implementation
         }
         case NW_MAKES_NOTHING:
             break;
+        }
+        if (nw_draft_field_scans(draft, index))
+        {
+            FontIcon icon;
+            icon.Glyph(ScanGlyph);
+            icon.FontSize(16);
+            Button scan;
+            scan.Content(icon);
+            scan.Padding(Thickness{ 8, 8, 8, 8 });
+            scan.VerticalAlignment(VerticalAlignment::Bottom);
+            auto does = nw::Word(L"EditorScan");
+            ToolTipService::SetToolTip(scan, box_value(does));
+            AutomationProperties::SetName(scan, does);
+            AutomationProperties::SetAutomationId(scan, Named(index, L"Scan"));
+            scan.Click([this](auto&&, auto&&) { ScanKey(); });
+            buttons.Children().Append(scan);
+            // A key that was just scanned is shown in the open: it names the website and
+            // account it is for, which is how to tell that the right code was read.
+            if (std::exchange(m_isScanning, false))
+            {
+                if (shows)
+                {
+                    shows.IsChecked(true);
+                }
+                if (auto peer = Peers::FrameworkElementAutomationPeer::CreatePeerForElement(Save()))
+                {
+                    peer.RaiseNotificationEvent(
+                        Peers::AutomationNotificationKind::ActionCompleted,
+                        Peers::AutomationNotificationProcessing::ImportantMostRecent,
+                        nw::Word(L"EditorScanned"), L"EditorScanned");
+                }
+            }
         }
         if (nw_draft_field_can_remove(draft, index))
         {
