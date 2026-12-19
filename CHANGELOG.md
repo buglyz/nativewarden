@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **Windows:** A `Ctrl+F` tooltip no longer pops up while the search box has the focus. The search box itself no longer shows the shortcut when you point at it; buttons still show theirs, such as `F5` on Sync.
+- **macOS:** When your server is on your local network, the macOS prompt asking whether NativeWarden may find devices on local networks now says why it needs to.
 
 ## [0.1.3] - 2026-12-19
 
