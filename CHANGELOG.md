@@ -4,6 +4,12 @@ All notable changes to NativeWarden are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and NativeWarden uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Windows:** A `Ctrl+F` tooltip no longer pops up while the search box has the focus. The search box itself no longer shows the shortcut when you point at it; buttons still show theirs, such as `F5` on Sync.
+
 ## [0.1.3] - 2026-12-19
 
 ### Added

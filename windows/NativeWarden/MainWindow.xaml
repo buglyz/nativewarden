@@ -8,21 +8,26 @@
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <!-- Unhandled key presses bubble here; see OnKeyDown. WinUI shows the first of the window-wide
-         shortcuts below (Ctrl+F) as a tooltip on the search box it leads to, rather than wherever
-         the pointer rests in the window. Hiding it instead would also hide the shortcuts of every
-         button in the window, such as F5 on Sync. -->
-    <Grid x:Name="Root" KeyDown="OnKeyDown" KeyboardAcceleratorPlacementTarget="{x:Bind Search}">
+    <!-- Unhandled key presses bubble here; see OnKeyDown. -->
+    <Grid x:Name="Root" KeyDown="OnKeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid.KeyboardAccelerators>
-            <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFind" />
-            <!-- Standard Windows Alt+Left back navigation for subpages. -->
-            <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="OnBackKey" />
-        </Grid.KeyboardAccelerators>
+        <!-- Window-wide shortcuts, which work wherever the focus is. They belong to an empty element
+             that the pointer and keyboard focus never reach, rather than to Root: WinUI shows an
+             element's first shortcut as a tooltip whenever the pointer enters it or a part of it gets
+             keyboard focus, which for Root is anywhere in the window. Hidden applies to everything
+             inside the element it is set on, so it could not be set on Root without also hiding the
+             shortcuts of every button, such as F5 on Sync. -->
+        <Border Width="0" Height="0" KeyboardAcceleratorPlacementMode="Hidden">
+            <Border.KeyboardAccelerators>
+                <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFind" />
+                <!-- Standard Windows Alt+Left back navigation for subpages. -->
+                <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="OnBackKey" />
+            </Border.KeyboardAccelerators>
+        </Border>
         <!-- Title bar back button is shown only on subpages; see MainWindow::InitializeComponent. -->
         <TitleBar x:Name="AppTitleBar" x:Uid="AppTitleBar" IsBackButtonVisible="False"
                   BackRequested="OnBack" LayoutUpdated="OnTitleBarLaidOut">

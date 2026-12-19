@@ -1,8 +1,8 @@
 # Live UI integration tests against a real Vaultwarden test server: 2FA login, vault
-# browsing, item details, TOTP codes, clipboard clearing, search, master password reprompt,
-# CRUD for all item types, attachments, folders, Sends, settings, password generator,
-# SSH agent, session lock, tampered settings reset, logout, a login's passkey, and scanning an
-# authenticator key from a QR code on the screen.
+# browsing, shortcut tooltips, item details, TOTP codes, clipboard clearing, search, master
+# password reprompt, CRUD for all item types, attachments, folders, Sends, settings,
+# password generator, SSH agent, session lock, tampered settings reset, logout, a login's
+# passkey, and scanning an authenticator key from a QR code on the screen.
 #
 # Expects three accounts seeded by `nw-testkit` (normally prepared by `..\live-tests.ps1`):
 # - 2FA + reprompt account: NW_TEST_SERVER, NW_TEST_EMAIL, NW_TEST_PASSWORD, NW_TEST_CODE
@@ -160,10 +160,12 @@ function Test-OutOfSight {
     [NwSelecting]::DwmGetWindowAttribute([IntPtr]$script:App.MainWindowHandle, 14, [ref]$cloaked, 4) | Out-Null
     $cloaked -ne 0
 }
-# Presses and lets go of a key with real keyboard input.
-function Send-Key([byte]$Key) {
+# Presses and lets go of a key with real keyboard input, holding the keys $With (such as Ctrl) down.
+function Send-Key([byte]$Key, [byte[]]$With = @()) {
+    foreach ($held in $With) { [NwSelecting]::keybd_event($held, 0, 0, [UIntPtr]::Zero) }
     [NwSelecting]::keybd_event($Key, 0, 0, [UIntPtr]::Zero)
     [NwSelecting]::keybd_event($Key, 0, 2, [UIntPtr]::Zero)
+    foreach ($held in $With) { [NwSelecting]::keybd_event($held, 0, 2, [UIntPtr]::Zero) }
 }
 # Saves a picture of the whole primary screen, as the user sees it, when NW_RENDER_DIR is set.
 function Save-Screen([string]$Name) {
@@ -307,6 +309,31 @@ Invoke-Test $Platform $Configuration {
     Invoke-Pressed 'SyncButton'
     Wait-Until 'sync completed' { (Get-Said 'Status') -like 'Synced*' } 30
     Save-Picture 'vault'
+
+    Step 'showing button shortcuts but no tooltip for window-wide ones'
+    # A button's tooltip shows its shortcut. Ctrl+F belongs to no control, so it opens no tooltip
+    # where the pointer rests, nor when it moves keyboard focus into the search box.
+    $button = (Need 'SyncButton').Current.BoundingRectangle
+    Move-PointerAway -Seen
+    Start-Sleep -Milliseconds 500
+    Move-Mouse ([int]($button.Left + $button.Width / 2)) ([int]($button.Top + $button.Height / 2))
+    Wait-Until 'F5 tooltip on the Sync button' { (Get-ToolTips) -contains 'F5' } 10
+    $row = (Get-Rows 'Items')[1].Current.BoundingRectangle
+    Move-PointerAway -Seen
+    Start-Sleep -Milliseconds 500
+    foreach ($nudge in 0..3) {
+        Move-Mouse ([int]($row.Left + $row.Width / 2) + $nudge) ([int]($row.Top + $row.Height / 2))
+        Start-Sleep -Milliseconds 50
+    }
+    Start-Sleep -Milliseconds 2000
+    Assert-Equal (Get-ToolTips).Count 0 'Tooltips open while the pointer rests on a list row'
+    $control = 0x11
+    Send-Key 0x46 $control
+    Wait-Until 'Ctrl+F focuses the search box' { (Find 'TextBox' (Need 'Search')).Current.HasKeyboardFocus } 10
+    Start-Sleep -Milliseconds 2500
+    $tips = Get-ToolTips
+    Assert-True ($tips.Count -eq 0) "no tooltip after Ctrl+F, but saw: $($tips -join ', ')"
+    Move-PointerAway -Seen
 
     Step 'configuring 10-second clipboard auto-clear'
     Open-Settings 'Security'
