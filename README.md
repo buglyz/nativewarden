@@ -26,7 +26,7 @@ Download NativeWarden from the [latest release](https://github.com/hronro/native
 
 - **macOS:** `NativeWarden.dmg`, for macOS 12 or later on Apple silicon and Intel Macs. Open the disk image and drag NativeWarden to Applications.
 - **Windows:** Download the installer for your PC: `…-windows-x64-setup.exe` for most PCs or `…-windows-arm64-setup.exe` for ARM PCs (Windows 10 version 1809 or later). Because the installer is not signed yet, Windows SmartScreen may show "Windows protected your PC"—click **More info**, then **Run anyway**. NativeWarden uses Microsoft's Windows App Runtime, which the installer downloads automatically if it is not already installed.
-- **Browser extension:** Search for NativeWarden in the Chrome Web Store (for Chrome, Edge, and other Chromium-based browsers) or Firefox Add-ons. It requires the NativeWarden desktop app on the same computer; enable browser extension integration in the app's settings.
+- **Browser extension:** The browser ext3ension is available at [Chrome Web Store](https://chromewebstore.google.com/detail/nativewarden/fiecdogjilgghmpnbkkjfobbdhokkkim) and [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/nativewarden/). It requires the NativeWarden desktop app on the same computer; enable browser extension integration in the app's settings.
 
 The apps check for new versions and update with one click; nothing is downloaded until you choose to update, and checking can be turned off in Settings.
 
