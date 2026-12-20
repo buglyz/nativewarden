@@ -317,7 +317,8 @@ extension Setting {
         case .generatorAvoidAmbiguous:
             String(localized: "Avoid ambiguous characters (l, I, O, 1, 0)")
         case .statusIcon: String(localized: "Show NativeWarden in the menu bar")
-        case .autotype: String(localized: "Auto-type logins into other apps with a shortcut")
+        case .autotype: String(localized: "Type logins into other apps")
+        case .autotypeByShortcut: String(localized: "Keyboard shortcut")
         case .browser: String(localized: "Allow browser extension to fill logins")
         case .browserFillsAtOnce:
             String(localized: "Auto-fill single match immediately")

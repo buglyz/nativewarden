@@ -402,6 +402,11 @@ final class ItemDetailViewController: NSViewController {
             button.named(name)
             return button
         }
+        offer(.typeIntoApp) {
+            headerIcon(
+                .typing, described: String(localized: "Type into Another App"),
+                action: #selector(typeIntoAnotherApp), named: "detail.type")
+        }
         offer(.toggleFavorite) {
             let marking =
                 detail.isFavorite
@@ -497,6 +502,12 @@ final class ItemDetailViewController: NSViewController {
         want(.editor)
     }
 
+    /// Types the selected login into the app the person goes back to, after the master password
+    /// if the login asks for it. `TypingController` follows the request from there.
+    @objc func typeIntoAnotherApp() {
+        want(.typeIntoApp)
+    }
+
     // MARK: Master Password Reprompt
 
     /// Requests an action on the selected item through the core's reprompt gate. If the core
@@ -523,6 +534,7 @@ final class ItemDetailViewController: NSViewController {
         case .trash: core.trashSelected()
         // The core shows a confirmation prompt before deleting the item or Send.
         case .delete: core.deleteSelected()
+        case .typeIntoApp: _ = core.typeSelected()
         }
     }
 

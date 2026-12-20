@@ -6,9 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **macOS:** Type a login into another app without a keyboard shortcut: select it and choose **Type into Another App**. NativeWarden goes back to the app you were using and opens the panel with the login's fields beside it.
+
 ### Changed
 
 - **Windows:** Auto-Type is now on by default. Its keyboard shortcut stays off until you turn it on in Settings, so it no longer takes a key combination from other apps unasked: on some keyboard layouts, `Ctrl+Alt+B` is how you type `{`.
+- **macOS:** Auto-Type's keyboard shortcut can now be turned off on its own in Settings. Turning Auto-Type on turns its shortcut on too, and if you already use the shortcut, it stays on.
 
 ### Fixed
 

@@ -511,6 +511,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSUserInterfaceValidat
         mainWindow?.root.vault?.detail.copyField(for: .copyCode)
     }
 
+    @objc func typeIntoAnotherApp(_ sender: Any?) {
+        mainWindow?.root.vault?.detail.typeIntoAnotherApp()
+    }
+
     /// Maps each delegate action selector to the core `Command` that governs its enabled state.
     static let commands: [Selector: Command] = [
         #selector(syncVault(_:)): .sync,
@@ -542,6 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSUserInterfaceValidat
         #selector(copyUsername(_:)): .copyUsername,
         #selector(copyPassword(_:)): .copyPassword,
         #selector(copyVerificationCode(_:)): .copyCode,
+        #selector(typeIntoAnotherApp(_:)): .typeIntoApp,
         // Settings can only be opened while the vault is unlocked.
         #selector(showSettings(_:)): .changeSettings,
     ]

@@ -356,9 +356,14 @@ final class Core {
 
     // MARK: Auto-Type
 
-    /// Global keyboard shortcut that triggers auto-type when `Setting.autotype` is enabled.
+    /// Global keyboard shortcut that triggers auto-type while `usesTypingShortcut`.
     var typingShortcut: TypingShortcut {
         TypingShortcut(number: nw_app_typing_shortcut(handle.app))
+    }
+
+    /// Whether to listen for `typingShortcut` in every app: Auto-Type and its shortcut are both on.
+    var usesTypingShortcut: Bool {
+        nw_app_uses_typing_shortcut(handle.app)
     }
 
     /// Updates and persists the auto-type shortcut. Invalid shortcuts are rejected and reported
@@ -368,9 +373,9 @@ final class Core {
         refresh()
     }
 
-    /// Starts an auto-type request for the active external window and returns its request ID,
-    /// or `0` if auto-type is disabled, logged out, or toggled off by pressing the shortcut again.
-    /// Request progress is reflected in `snapshot.typing`.
+    /// Starts an auto-type request for the active external window when the shortcut is pressed
+    /// and returns its request ID, or `0` if the shortcut is not in use, logged out, or toggled
+    /// off by pressing the shortcut again. Request progress is reflected in `snapshot.typing`.
     ///
     /// - Parameters:
     ///   - title: Target window title combined with the app name.
@@ -385,6 +390,27 @@ final class Core {
         }
         refresh()
         return request
+    }
+
+    /// Starts typing the selected login into another app and returns the request ID, or `0` if
+    /// that is not available (the reason is in `snapshot.problem`). Call `isReady(for:)` with
+    /// `.typeIntoApp` first. The request waits at `Typing.Stage.target` for
+    /// `typingTarget(request:title:program:reachable:)`.
+    func typeSelected() -> UInt64 {
+        let request = nw_app_type_selected(handle.app)
+        refresh()
+        return request
+    }
+
+    /// Reports the app window the person went to while `request` waits at `.target`; described
+    /// as for `typeInto(title:program:reachable:)`.
+    func typingTarget(request: UInt64, title: String, program: String?, reachable: Bool) {
+        if let program {
+            nw_app_typing_target(handle.app, request, title, program, reachable)
+        } else {
+            nw_app_typing_target(handle.app, request, title, nil, reachable)
+        }
+        refresh()
     }
 
     /// Filters candidate logins in the auto-type chooser.
@@ -612,6 +638,7 @@ final class Core {
             case .editor: (NW_WANTED_EDITOR, 0)
             case .trash: (NW_WANTED_TRASH, 0)
             case .delete: (NW_WANTED_DELETE, 0)
+            case .typeIntoApp: (NW_WANTED_TYPE_INTO_APP, 0)
             }
         let isReady = nw_app_ready_for(handle.app, kind.rawValue, index)
         refresh()
@@ -634,6 +661,7 @@ final class Core {
         case NW_WANTED_EDITOR: return .editor
         case NW_WANTED_TRASH: return .trash
         case NW_WANTED_DELETE: return .delete
+        case NW_WANTED_TYPE_INTO_APP: return .typeIntoApp
         default: return nil
         }
     }
@@ -1403,6 +1431,7 @@ extension Command {
             case .setUpSsh: NW_COMMAND_SET_UP_SSH
             case .changeSettings: NW_COMMAND_CHANGE_SETTINGS
             case .deselect: NW_COMMAND_DESELECT
+            case .typeIntoApp: NW_COMMAND_TYPE_INTO_APP
             }
         return command.rawValue
     }
@@ -1428,6 +1457,7 @@ extension Setting {
             case .generatorAvoidAmbiguous: NW_SETTING_GENERATOR_AVOID_AMBIGUOUS
             case .statusIcon: NW_SETTING_STATUS_ICON
             case .autotype: NW_SETTING_AUTOTYPE
+            case .autotypeByShortcut: NW_SETTING_AUTOTYPE_BY_SHORTCUT
             case .browser: NW_SETTING_BROWSER
             case .browserFillsAtOnce: NW_SETTING_BROWSER_FILLS_AT_ONCE
             case .updateChecks: NW_SETTING_UPDATE_CHECKS
@@ -1592,6 +1622,7 @@ extension Typing {
     fileprivate init?(readingFrom raw: OpaquePointer?) {
         let stage: Stage
         switch nw_snapshot_typing_stage(raw) {
+        case NW_TYPING_STAGE_TARGET: stage = .target
         case NW_TYPING_STAGE_UNLOCK: stage = .unlock
         case NW_TYPING_STAGE_CHOOSE: stage = .choose
         case NW_TYPING_STAGE_PASSWORD: stage = .password

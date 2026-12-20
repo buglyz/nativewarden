@@ -94,6 +94,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     /// is disabled.
     private let typingListens: () -> Bool?
     private let typeBox = NSButton()
+    private let shortcutBox = NSButton()
     private let shortcutField = ShortcutField()
     private let shortcutNote = NSTextField.paragraph()
     private let trustStatus = NSTextField(labelWithString: "")
@@ -326,6 +327,13 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         // Auto-type toggle and shortcut are stored in the core; Accessibility permission is
         // managed by macOS System Settings.
         box(typeBox, for: .autotype, action: #selector(typeToggled))
+        let typeNote = note(
+            String(
+                localized:
+                    "Select a login and choose Item > Type into Another App, or press the keyboard shortcut in the app to type into."
+            ))
+        typeNote.named("settings.autotype.note")
+        box(shortcutBox, for: .autotypeByShortcut, action: #selector(shortcutToggled))
         shortcutField.controlSize = .small
         shortcutField.setAccessibilityLabel(String(localized: "Shortcut"))
         shortcutField.named("settings.autotype.shortcut")
@@ -335,9 +343,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         shortcutNote.font = .systemFont(ofSize: 11)
         shortcutNote.textColor = .secondaryLabelColor
         shortcutNote.named("settings.autotype.shortcut.note")
-        let shortcutLine = row([
-            NSTextField(labelWithString: String(localized: "Shortcut")), spacer(), shortcutField,
-        ])
+        let shortcutLine = row([shortcutBox, spacer(), shortcutField])
         shortcutLine.alignment = .centerY
         trustStatus.textColor = .secondaryLabelColor
         trustStatus.named("settings.autotype.trust.status")
@@ -358,7 +364,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         panes[.typing] = column(
             [
                 CardView(rows: [
-                    Self.padded(typeBox),
+                    Self.padded(column([typeBox, typeNote], spacing: 6)),
                     Self.padded(column([shortcutLine, shortcutNote], spacing: 6)),
                     Self.padded(column([trustLine, trustNote], spacing: 6)),
                 ]),
@@ -904,11 +910,15 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         let isOn = core.setting(.autotype).value != 0
         typeBox.state = isOn ? .on : .off
         typeBox.isEnabled = canChange
+        let usesShortcut = core.usesTypingShortcut
+        shortcutBox.state = core.setting(.autotypeByShortcut).value != 0 ? .on : .off
+        // The shortcut is turned on or off only while Auto-Type is on, and changed only while it
+        // is in use.
+        shortcutBox.isEnabled = canChange && isOn
         shortcutField.shortcut = core.typingShortcut
-        // Only allow changing the shortcut while auto-type is enabled.
-        shortcutField.isEnabled = canChange && isOn
+        shortcutField.isEnabled = canChange && usesShortcut
         // Warn if another app already holds this global hotkey.
-        let isRefused = isOn && typingListens() == false
+        let isRefused = usesShortcut && typingListens() == false
         shortcutNote.stringValue =
             isRefused
             ? String(
@@ -937,6 +947,11 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         if turnsOn, core.setting(.autotype).value != 0, !typing.isTrusted {
             typing.askToBeTrusted()
         }
+        refreshTyping()
+    }
+
+    @objc private func shortcutToggled() {
+        core.set(.autotypeByShortcut, to: shortcutBox.state == .on ? 1 : 0)
         refreshTyping()
     }
 

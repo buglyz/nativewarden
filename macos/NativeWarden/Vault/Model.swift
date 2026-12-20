@@ -55,8 +55,11 @@ enum Setting: CaseIterable, Sendable {
     case generatorAvoidAmbiguous
     /// Whether NativeWarden shows a menu bar status icon to stay accessible without an open window.
     case statusIcon
-    /// Whether global auto-type is enabled via `Core.typingShortcut`.
+    /// Whether Auto-Type is on: typing logins into other apps.
     case autotype
+    /// Whether Auto-Type starts with its global shortcut (`Core.typingShortcut`) while it is on.
+    /// Turning Auto-Type on turns this on too; see `Core.usesTypingShortcut`.
+    case autotypeByShortcut
     /// Whether native messaging is registered for supported browsers and the extension is allowed
     /// to request logins.
     case browser
@@ -120,6 +123,8 @@ enum Wanted: Equatable, Sendable {
     case trash
     /// Permanently delete the item or Send.
     case delete
+    /// Type the login into another app (`Core.typeSelected()`).
+    case typeIntoApp
 }
 
 /// Active master password reprompt state for the selected item.
@@ -457,6 +462,8 @@ enum Command: CaseIterable, Sendable {
     case changeSettings
     /// Clear the current item selection (typically via Escape when no control handles it).
     case deselect
+    /// Type the selected login into the app the person goes back to (`Core.typeSelected()`).
+    case typeIntoApp
 }
 
 /// Format hint telling the UI how to display a raw string field value.
@@ -794,6 +801,9 @@ struct OfferedCode: Equatable, Sendable {
 struct Typing: Equatable, Sendable {
     /// Current step in the auto-type flow.
     enum Stage: Equatable, Sendable {
+        /// A login chosen in the app (`login`) waits for the app to type it into; report it with
+        /// `Core.typingTarget(request:title:program:reachable:)`.
+        case target
         /// Waiting for the user to unlock the vault.
         case unlock
         /// Prompting the user to choose which login to type.
@@ -831,7 +841,7 @@ struct Typing: Equatable, Sendable {
         let shown: String?
     }
 
-    /// Request ID returned by `Core.typeInto(title:program:reachable:)`.
+    /// Request ID returned by `Core.typeInto(title:program:reachable:)` or `Core.typeSelected()`.
     let request: UInt64
     /// Target window title reported to the core.
     let window: String
@@ -843,7 +853,7 @@ struct Typing: Equatable, Sendable {
     let search: String
     /// Candidate logins (window matches when `search` is empty, otherwise search results).
     let logins: [Login]
-    /// Name of the selected login during the `.password` or `.fields` stage.
+    /// Name of the selected login during the `.target`, `.password`, or `.fields` stage.
     let login: String?
     /// Whether the previously entered master password was incorrect.
     let wasWrong: Bool

@@ -8,6 +8,9 @@ import AppKit
 /// state transitions live in the core.
 ///
 /// Auto-type stage handling:
+/// - `.target`: a login chosen in the main window waits for the app to type it into. Brings back
+///   the app that was in front before NativeWarden (or waits for the next one the person goes
+///   to) and reports it to the core.
 /// - `.unlock`: brings the main window forward at the lock screen with a context banner.
 /// - `.choose` / `.password` / `.unreachable`: presents `TypingChooserController` with focus.
 /// - `.fields`: brings the target app back to the front and floats `TypingPanelController`
@@ -47,6 +50,11 @@ final class TypingController {
 
     /// Active auto-type request ID and the target app that was frontmost when triggered.
     private(set) var target: (request: UInt64, front: TypingFront)?
+    /// Request waiting at `.target` for the app to type into, once NativeWarden stepped aside.
+    private var aimedAt: UInt64?
+    /// The app most recently in front other than NativeWarden, which a login chosen in the main
+    /// window is typed into.
+    private var lastOther: pid_t?
     /// Request IDs for which the lock screen was already shown or the target app was reactivated.
     private var shownLockFor: UInt64?
     private var gaveBackFor: UInt64?
@@ -114,7 +122,7 @@ final class TypingController {
 
     /// Registers or unregisters the global auto-type shortcut according to current settings.
     func listen() {
-        let wanted = core.setting(.autotype).value != 0 ? core.typingShortcut : nil
+        let wanted = core.usesTypingShortcut ? core.typingShortcut : nil
         listenedFor = .some(wanted)
         let isListening = system.listen(for: wanted) { [weak self] in
             self?.shortcutPressed()
@@ -144,7 +152,7 @@ final class TypingController {
         if appliedSettings != snapshot.settingsRevision {
             appliedSettings = snapshot.settingsRevision
             // Re-register only if the auto-type toggle or shortcut actually changed.
-            let wanted = core.setting(.autotype).value != 0 ? core.typingShortcut : nil
+            let wanted = core.usesTypingShortcut ? core.typingShortcut : nil
             if listenedFor != .some(wanted) {
                 listen()
             }
@@ -176,6 +184,20 @@ final class TypingController {
     }
 
     private func updateTyping(_ snapshot: Snapshot) {
+        if let typing = snapshot.typing, typing.stage == .target {
+            chooser.hide()
+            hidePanel()
+            if aimedAt != typing.request {
+                aimedAt = typing.request
+                target = nil
+                // Go back to the app the person came from; without one, the next app they go to
+                // is typed into. `appsChanged` reports it once it is in front.
+                if let lastOther, system.isRunning(lastOther) {
+                    system.bringForward(lastOther)
+                }
+            }
+            return
+        }
         // Ignore stale or unrelated typing requests.
         guard let target, let typing = snapshot.typing, typing.request == target.request else {
             // If the chooser was dismissed without proceeding to `.fields` while NativeWarden
@@ -190,6 +212,9 @@ final class TypingController {
             return
         }
         switch typing.stage {
+        case .target:
+            // Handled above.
+            break
         case .unlock:
             chooser.hide()
             hidePanel()
@@ -227,6 +252,13 @@ final class TypingController {
     /// Updates panel states when another app activates or quits; cancels auto-type if the
     /// target application terminates.
     private func appsChanged() {
+        // Only the app is kept; its window is read only for a login waiting for one.
+        if let app = system.frontApp() {
+            lastOther = app
+            if aimedAt != nil, let front = system.front() {
+                aim(at: front)
+            }
+        }
         if codePanel.isShown {
             codePanel.setCanType(system.front() != nil)
         }
@@ -236,6 +268,22 @@ final class TypingController {
         } else {
             panel.setCanType(system.isInFront(target.front.app))
         }
+    }
+
+    /// Reports `front` as the app to type into if a login chosen in the main window waits for one.
+    private func aim(at front: TypingFront) {
+        guard let request = aimedAt, let typing = core.snapshot.typing,
+            typing.request == request, typing.stage == .target
+        else { return }
+        aimedAt = nil
+        target = (request, front)
+        shownLockFor = nil
+        gaveBackFor = nil
+        // Pass Accessibility trust status so the core can route to `.unreachable` if needed.
+        core.typingTarget(
+            request: request, title: front.title, program: front.program,
+            reachable: system.isTrusted)
+        update()
     }
 
     /// Hides the auto-type panel and unregisters its per-field global shortcuts.

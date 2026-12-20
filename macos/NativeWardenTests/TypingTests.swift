@@ -168,10 +168,28 @@ final class TypingTests: XCTestCase {
         controller.listen()
         XCTAssertEqual(controller.listens, true)
 
+        // Turning the shortcut off unregisters it while Auto-Type stays on; turning it on again
+        // registers it again.
+        core.set(.autotypeByShortcut, to: 0)
+        XCTAssertEqual(core.setting(.autotype).value, 1)
+        XCTAssertFalse(core.usesTypingShortcut)
+        XCTAssertEqual(system.shortcuts.last, .some(nil))
+        XCTAssertNil(controller.listens)
+        system.press()
+        XCTAssertNil(core.snapshot.typing)
+        core.set(.autotypeByShortcut, to: 1)
+        XCTAssertEqual(system.shortcuts.last, .some(usual))
+        XCTAssertEqual(controller.listens, true)
+
         // Disabling Auto-Type unregisters the global hotkey.
         core.set(.autotype, to: 0)
         XCTAssertEqual(system.shortcuts.last, .some(nil))
         XCTAssertNil(controller.listens)
+        // Turning Auto-Type on again turns its shortcut on with it.
+        core.set(.autotypeByShortcut, to: 0)
+        core.set(.autotype, to: 1)
+        XCTAssertEqual(core.setting(.autotypeByShortcut).value, 1)
+        XCTAssertEqual(system.shortcuts.last, .some(usual))
     }
 
     func testAShortcutIsItsKeyAndTheKeysHeldWithItAsTheCoreAndTheSystemCountThem() {
@@ -1718,6 +1736,115 @@ final class TypingTests: XCTestCase {
         XCTAssertNotNil(saving("save.panel.never", as: NSButton.self))
     }
 
+    // MARK: A login chosen in the app
+
+    /// Starts the main window with `system` behind its Auto-Type, as the app does at launch.
+    private func stage(with logins: Bool = true) throws -> (Stage, TypingController) {
+        core = try makeUnlockedCore(in: self, withFillLogins: logins)
+        system = FakeTyping()
+        let stage = Stage(core: core)
+        stage.delegate.typingSystem = system
+        stage.delegate.startTyping()
+        let typing = try XCTUnwrap(stage.delegate.typing)
+        addTeardownBlock { @MainActor in
+            typing.chooser.window.close()
+            typing.panel.window.close()
+            stage.close()
+        }
+        return (stage, typing)
+    }
+
+    func testALoginChosenInTheAppIsTypedIntoTheAppThatWasInFrontBefore() throws {
+        let (stage, typing) = try stage()
+        // Auto-Type is on without its shortcut, as it is on Windows by default.
+        core.set(.autotype, to: 1)
+        core.set(.autotypeByShortcut, to: 0)
+        XCTAssertNil(system.listenedFor)
+        let into = #selector(AppDelegate.typeIntoAnotherApp(_:))
+        XCTAssertFalse(stage.offers(into), "nothing is selected")
+
+        // The person was in Terminal, came to NativeWarden, and picked a login.
+        system.bring(terminal)
+        system.bring(nil)
+        core.select(itemID: FillLogins.router)
+        wait(for: core, toShow: "router selected") { $0.detail?.id == FillLogins.router }
+        XCTAssertTrue(stage.offers(into))
+        let button = try XCTUnwrap(stage.find("detail.type", as: NSButton.self))
+        XCTAssertEqual(button.toolTip, "Type into Another App")
+        stage.render(as: "detail-type")
+        stage.click("detail.type")
+
+        // Terminal is brought back, and nothing shows until it is in front.
+        XCTAssertEqual(core.snapshot.typing?.stage, .target)
+        XCTAssertEqual(core.snapshot.typing?.login, "Router")
+        XCTAssertEqual(system.broughtForward, [terminal.app])
+        XCTAssertFalse(typing.panel.isShown)
+        XCTAssertFalse(typing.chooser.isShown)
+        system.bring(terminal)
+        XCTAssertEqual(core.snapshot.typing?.stage, .fields)
+        XCTAssertEqual(core.snapshot.typing?.window, terminal.title)
+        XCTAssertTrue(typing.panel.isShown)
+        XCTAssertEqual(typing.target?.front, terminal)
+        // Without the shortcut, the rows have none either.
+        XCTAssertEqual(system.listenedForFields, [:])
+        XCTAssertEqual(
+            find("typing.panel.login", in: typing.panel.window, as: NSTextField.self)?.stringValue,
+            "Router")
+        try XCTUnwrap(find("typing.field.0.type", in: typing.panel.window, as: NSButton.self))
+            .performClick(nil)
+        XCTAssertEqual(system.typed, ["router-password"])
+
+        // From the Item menu too; without an app from before, the next one gone to is used.
+        typing.panel.onClose()
+        XCTAssertFalse(typing.panel.isShown)
+        system.quit(terminal.app)
+        system.bring(nil)
+        stage.delegate.typeIntoAnotherApp(nil)
+        XCTAssertEqual(core.snapshot.typing?.stage, .target)
+        XCTAssertEqual(system.broughtForward, [terminal.app], "Terminal is no longer running")
+        system.bring(other)
+        XCTAssertEqual(core.snapshot.typing?.stage, .fields)
+        XCTAssertEqual(core.snapshot.typing?.window, "Notes")
+        XCTAssertTrue(typing.panel.isShown)
+
+        // With Auto-Type off, there is nothing to choose.
+        core.set(.autotype, to: 0)
+        XCTAssertNil(core.snapshot.typing)
+        XCTAssertFalse(typing.panel.isShown)
+        XCTAssertFalse(stage.offers(into))
+        XCTAssertNil(stage.find("detail.type", as: NSButton.self))
+    }
+
+    func testALoginChosenInTheAppAsksForTheMasterPasswordThereFirst() throws {
+        let (stage, typing) = try stage()
+        core.set(.autotype, to: 1)
+        system.bring(terminal)
+        system.bring(nil)
+        core.select(itemID: FillLogins.guarded)
+        wait(for: core, toShow: "guarded login selected") { $0.detail?.id == FillLogins.guarded }
+        let view = try XCTUnwrap(stage.controller.root.vault?.detail)
+        let password = try Vector(named: Vector.classic).password
+        var asked: [String] = []
+        view.askForPassword = { name, _, _, reply in
+            asked.append(name)
+            reply(password)
+            return {}
+        }
+        stage.click("detail.type")
+        wait(for: core, toShow: "login typed after the master password") {
+            $0.typing?.stage == .target
+        }
+        XCTAssertEqual(asked, ["Guarded"])
+        XCTAssertEqual(system.broughtForward, [terminal.app])
+        system.bring(terminal)
+        // It is not asked for again in the panel.
+        XCTAssertEqual(core.snapshot.typing?.stage, .fields)
+        XCTAssertFalse(typing.chooser.isShown)
+        try XCTUnwrap(find("typing.field.1.type", in: typing.panel.window, as: NSButton.self))
+            .performClick(nil)
+        XCTAssertEqual(system.typed, ["guarded-password"])
+    }
+
     func testTypingLoginsItsShortcutAndTheSystemsLeaveAreInTheSettings() throws {
         core = try makeUnlockedCore(in: self, withFillLogins: true)
         system = FakeTyping()
@@ -1739,9 +1866,17 @@ final class TypingTests: XCTestCase {
         XCTAssertNil(setting("settings.autotype", as: NSButton.self))
         settings.show(.typing)
         let box = try XCTUnwrap(setting("settings.autotype", as: NSButton.self))
+        let shortcutBox = try XCTUnwrap(setting("settings.autotypeByShortcut", as: NSButton.self))
         let field = try XCTUnwrap(setting("settings.autotype.shortcut", as: ShortcutField.self))
-        XCTAssertEqual(box.title, "Auto-type logins into other apps with a shortcut")
+        XCTAssertEqual(box.title, "Type logins into other apps")
         XCTAssertEqual(box.state, .off)
+        XCTAssertEqual(
+            setting("settings.autotype.note", as: NSTextField.self)?.stringValue,
+            "Select a login and choose Item > Type into Another App, or press the keyboard shortcut in the app to type into."
+        )
+        XCTAssertEqual(shortcutBox.title, "Keyboard shortcut")
+        XCTAssertEqual(shortcutBox.state, .off)
+        XCTAssertFalse(shortcutBox.isEnabled)
         XCTAssertEqual(field.title, "⌃⌥B")
         XCTAssertFalse(field.isEnabled)
         // Shows Accessibility permission status and a button to open System Settings.
@@ -1755,6 +1890,16 @@ final class TypingTests: XCTestCase {
         box.performClick(nil)
         XCTAssertEqual(core.setting(.autotype).value, 1)
         XCTAssertEqual(system.trustAsked, 1)
+        // Its shortcut comes on with it, and can be turned off on its own.
+        XCTAssertEqual(shortcutBox.state, .on)
+        XCTAssertTrue(shortcutBox.isEnabled)
+        XCTAssertTrue(field.isEnabled)
+        shortcutBox.performClick(nil)
+        XCTAssertEqual(core.setting(.autotypeByShortcut).value, 0)
+        XCTAssertEqual(core.setting(.autotype).value, 1)
+        XCTAssertFalse(field.isEnabled)
+        shortcutBox.performClick(nil)
+        XCTAssertEqual(core.setting(.autotypeByShortcut).value, 1)
         XCTAssertTrue(field.isEnabled)
         try XCTUnwrap(setting("settings.autotype.trust.open", as: NSButton.self)).performClick(nil)
         XCTAssertEqual(system.trustSettingsShown, 1)
@@ -1819,6 +1964,7 @@ final class TypingTests: XCTestCase {
         box.performClick(nil)
         XCTAssertEqual(core.setting(.autotype).value, 0)
         XCTAssertEqual(system.trustAsked, 1)
+        XCTAssertFalse(shortcutBox.isEnabled)
         XCTAssertFalse(field.isEnabled)
         XCTAssertNil(setting("settings.autotype.shortcut.note", as: NSTextField.self))
 

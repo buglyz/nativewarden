@@ -149,6 +149,12 @@ enum MainMenu {
         item.addItem(
             withTitle: String(localized: "Copy Verification Code"),
             action: #selector(AppDelegate.copyVerificationCode(_:)), keyEquivalent: "t")
+        // A build without Auto-Type (see `NW_AUTOTYPE`) never types into other apps.
+        #if NW_AUTOTYPE
+            item.addItem(
+                withTitle: String(localized: "Type into Another App"),
+                action: #selector(AppDelegate.typeIntoAnotherApp(_:)), keyEquivalent: "")
+        #endif
         item.addItem(.separator())
         item.addItem(
             withTitle: String(localized: "Copy Send Link"),

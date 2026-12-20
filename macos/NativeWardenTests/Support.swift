@@ -922,6 +922,10 @@ final class FakeTyping: TypingSystem {
         inFront
     }
 
+    func frontApp() -> pid_t? {
+        inFront?.app
+    }
+
     func focusedFrame() -> CGRect? {
         focused
     }

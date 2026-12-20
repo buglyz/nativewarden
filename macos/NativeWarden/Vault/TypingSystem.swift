@@ -59,6 +59,8 @@ protocol TypingSystem: AnyObject {
     var keyboardChanged: (@MainActor () -> Void)? { get set }
     /// Returns the frontmost non-self application and focused window, or `nil`.
     func front() -> TypingFront?
+    /// Returns the frontmost application other than NativeWarden, without reading its windows.
+    func frontApp() -> pid_t?
     /// Screen frame of the currently focused UI element in Accessibility coordinates (origin at
     /// top-left of the main screen, Y downward), or `nil` if unavailable. Used to position the
     /// offered verification code panel.
@@ -287,6 +289,14 @@ final class SystemTyping: TypingSystem {
     @objc private func inputSourceChanged() {
         guard let listenedOn, keyboard != listenedOn else { return }
         keyboardChanged?()
+    }
+
+    func frontApp() -> pid_t? {
+        guard !isHostingTests,
+            let app = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+            app != ProcessInfo.processInfo.processIdentifier
+        else { return nil }
+        return app
     }
 
     func front() -> TypingFront? {
