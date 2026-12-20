@@ -138,11 +138,24 @@ if ($Make -contains 'Installer') {
     $digest = $fetched.Sha256[$arch]
     if ($digest -notmatch '^[0-9a-f]{64}$') { throw "installer\runtime.psd1 is missing a valid SHA-256 digest for $arch." }
     $url = "https://aka.ms/windowsappsdk/$($runtime.Major).$($runtime.Minor)/$($fetched.Release)/windowsappruntimeinstall-$arch.exe"
-    & $compiler /Qp "/DAppVersion=$($version.Text)" "/DArch=$arch" `
-        "/DSourceDir=$folder" "/DOutputDir=$OutDir" "/DOutputName=$name-setup" `
-        "/DRuntimePackage=$($runtime.Package)" "/DRuntimeMinVersion=$($runtime.MinVersion)" `
-        "/DRuntimeRelease=$($fetched.Release)" "/DRuntimeUrl=$url" "/DRuntimeSha256=$digest" `
-        (Join-Path $PSScriptRoot 'installer\NativeWarden.iss')
+    $isccArgs = @(
+        '/Qp',
+        "/DAppVersion=$($version.Text)",
+        "/DArch=$arch",
+        "/DSourceDir=$folder",
+        "/DOutputDir=$OutDir",
+        "/DOutputName=$name-setup",
+        "/DRuntimePackage=$($runtime.Package)",
+        "/DRuntimeMinVersion=$($runtime.MinVersion)",
+        "/DRuntimeRelease=$($fetched.Release)",
+        "/DRuntimeUrl=$url",
+        "/DRuntimeSha256=$digest"
+    )
+    # Include the official Simplified Chinese wizard translation when bundled with Inno Setup.
+    $zhIsl = Join-Path (Split-Path -Parent $compiler) 'Languages\ChineseSimplified.isl'
+    if (Test-Path -LiteralPath $zhIsl) { $isccArgs += '/DHasZhHans=1' }
+    $isccArgs += (Join-Path $PSScriptRoot 'installer\NativeWarden.iss')
+    & $compiler @isccArgs
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed to build the installer (exit code $LASTEXITCODE)." }
     $made += Join-Path $OutDir "$name-setup.exe"
 }

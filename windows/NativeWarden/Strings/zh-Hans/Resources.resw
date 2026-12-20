@@ -1,0 +1,1391 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Simplified Chinese (zh-CN) UI strings for NativeWarden. Resource names containing a dot map
+  automatically to XAML controls via x:Uid (ControlUid.PropertyName). Names without a dot are
+  loaded by key in code; see Words.h.
+-->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitleBar.Title" xml:space="preserve">
+    <value>NativeWarden</value>
+  </data>
+  <data name="LoginTitle.Text" xml:space="preserve">
+    <value>登录到保险库</value>
+  </data>
+  <data name="LoginSubtitle.Text" xml:space="preserve">
+    <value>使用 Bitwarden 或自托管服务器。</value>
+  </data>
+  <data name="LoginServer.Header" xml:space="preserve">
+    <value>服务器</value>
+  </data>
+  <data name="LoginServerWarning.Title" xml:space="preserve">
+    <value>未加密的 HTTP 连接</value>
+  </data>
+  <data name="LoginServerWarning.Message" xml:space="preserve">
+    <value>你的登录凭据将以未加密方式通过网络发送，可能被拦截。</value>
+  </data>
+  <data name="LoginAllowUnencrypted.Content" xml:space="preserve">
+    <value>仍允许未加密的 HTTP 登录</value>
+  </data>
+  <data name="LoginEmail.Header" xml:space="preserve">
+    <value>邮箱</value>
+  </data>
+  <data name="LoginEmail.PlaceholderText" xml:space="preserve">
+    <value>you@example.com</value>
+  </data>
+  <data name="LoginPassword.Header" xml:space="preserve">
+    <value>主密码</value>
+  </data>
+  <data name="LoginMethod.Header" xml:space="preserve">
+    <value>方式</value>
+  </data>
+  <data name="LoginSendEmailCode.Content" xml:space="preserve">
+    <value>向我邮箱发送验证码</value>
+  </data>
+  <data name="LoginCode.Header" xml:space="preserve">
+    <value>验证码</value>
+  </data>
+  <data name="LoginCancel.Content" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="LoginSubmit" xml:space="preserve">
+    <value>登录</value>
+  </data>
+  <data name="LoginContinue" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="LoginDeviceVerification" xml:space="preserve">
+    <value>无法识别此设备。请输入发送到你邮箱的验证码。</value>
+  </data>
+  <data name="UnlockTitle.Text" xml:space="preserve">
+    <value>保险库已锁定</value>
+  </data>
+  <data name="UnlockPassword.Header" xml:space="preserve">
+    <value>主密码</value>
+  </data>
+  <data name="UnlockSubmit.Content" xml:space="preserve">
+    <value>解锁</value>
+  </data>
+  <data name="UnlockLogOut.Content" xml:space="preserve">
+    <value>退出登录…</value>
+  </data>
+  <data name="UnlockUseDevice.Content" xml:space="preserve">
+    <value>Windows Hello</value>
+  </data>
+  <data name="UnlockUseDevice.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>使用 Windows Hello 解锁</value>
+  </data>
+  <data name="UnlockUseDevice.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>使用 Windows Hello 解锁</value>
+  </data>
+  <data name="HelloNotUsed" xml:space="preserve">
+    <value>无法使用 Windows Hello 解锁</value>
+  </data>
+  <data name="HelloNotSetUp" xml:space="preserve">
+    <value>此电脑上的 Windows Hello 已不再可用。请改用主密码解锁。</value>
+  </data>
+  <data name="HelloKeyGone" xml:space="preserve">
+    <value>此保险库的 Windows Hello 密钥已丢失。请用主密码解锁，然后在设置中关闭再重新打开 Windows Hello。</value>
+  </data>
+  <data name="HelloLockedOut" xml:space="preserve">
+    <value>尝试次数过多，Windows Hello 已暂时锁定。请改用主密码解锁。</value>
+  </data>
+  <data name="HelloFailed" xml:space="preserve">
+    <value>目前无法使用 Windows Hello。</value>
+  </data>
+  <data name="HelloKeyUnfit" xml:space="preserve">
+    <value>Windows Hello 创建了不兼容的密钥，无法用于解锁此保险库。</value>
+  </data>
+  <data name="HelloSetting" xml:space="preserve">
+    <value>使用 Windows Hello 解锁</value>
+  </data>
+  <data name="HelloSettingNote" xml:space="preserve">
+    <value>在此电脑上使用面部识别、指纹或 PIN 代替主密码。</value>
+  </data>
+  <data name="HelloSettingNotSetUp" xml:space="preserve">
+    <value>此电脑尚未设置 Windows Hello。请在 Windows 设置中设置 PIN、指纹或面部识别后在此使用。</value>
+  </data>
+  <data name="HelloSettingOpen" xml:space="preserve">
+    <value>打开登录选项</value>
+  </data>
+  <data name="HelloSettingProblem" xml:space="preserve">
+    <value>无法打开 Windows Hello</value>
+  </data>
+  <data name="HelloPasswordBody" xml:space="preserve">
+    <value>请确认主密码以更改此保险库在此电脑上的解锁方式。Windows Hello 将提示两次：一次为此保险库创建密钥，一次验证密钥。</value>
+  </data>
+  <data name="LogOutTitle" xml:space="preserve">
+    <value>退出登录？</value>
+  </data>
+  <data name="LogOutBody" xml:space="preserve">
+    <value>保险库的本地副本将从此电脑上移除。你的数据仍保留在服务器上，你可以随时重新登录。</value>
+  </data>
+  <data name="LogOutBodyFor" xml:space="preserve">
+    <value>你当前以 {0} 身份登录。保险库的本地副本将从此电脑上移除。你的数据仍保留在服务器上，你可以随时重新登录。</value>
+  </data>
+  <data name="LogOutConfirm" xml:space="preserve">
+    <value>退出登录</value>
+  </data>
+  <data name="DeleteItemTitle" xml:space="preserve">
+    <value>永久删除？</value>
+  </data>
+  <data name="DeleteItemBody" xml:space="preserve">
+    <value>“{0}”将从服务器和你的所有设备上永久删除。此操作无法撤销。</value>
+  </data>
+  <data name="DeleteSendTitle" xml:space="preserve">
+    <value>删除此发送？</value>
+  </data>
+  <data name="DeleteSendBody" xml:space="preserve">
+    <value>“{0}”将不再能被任何持有链接的人访问。此操作无法撤销。</value>
+  </data>
+  <data name="DeleteConfirm" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="RemoveFileTitle" xml:space="preserve">
+    <value>移除此文件？</value>
+  </data>
+  <data name="RemoveFileBody" xml:space="preserve">
+    <value>“{0}”将从你的保险库中永久删除。此操作无法撤销。</value>
+  </data>
+  <data name="RemoveFileConfirm" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="DeleteFolderTitle" xml:space="preserve">
+    <value>删除此文件夹？</value>
+  </data>
+  <data name="DeleteFolderBody" xml:space="preserve">
+    <value>“{0}”中的条目将保留在保险库中，但不再属于任何文件夹。</value>
+  </data>
+  <data name="DiscardTitle" xml:space="preserve">
+    <value>放弃更改？</value>
+  </data>
+  <data name="DiscardBody" xml:space="preserve">
+    <value>你未保存的更改将丢失。</value>
+  </data>
+  <data name="DiscardConfirm" xml:space="preserve">
+    <value>放弃</value>
+  </data>
+  <data name="DiscardKeep" xml:space="preserve">
+    <value>继续编辑</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="CoreProblem" xml:space="preserve">
+    <value>无法启动 NativeWarden</value>
+  </data>
+  <data name="NoticeSettingsResetTitle" xml:space="preserve">
+    <value>你的设置已被重置</value>
+  </data>
+  <data name="NoticeSettingsResetBody" xml:space="preserve">
+    <value>设置文件被外部修改。由于 NativeWarden 只信任保险库解锁时保存的设置，被修改的文件已被忽略，所有设置已重置为默认值。你可以在设置中重新配置。</value>
+  </data>
+  <data name="NoticeRead" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="ProblemNotLoggedIn" xml:space="preserve">
+    <value>你尚未登录。</value>
+  </data>
+  <data name="ProblemLocked" xml:space="preserve">
+    <value>保险库已锁定。</value>
+  </data>
+  <data name="ProblemInvalidCredentials" xml:space="preserve">
+    <value>邮箱地址或主密码不正确。</value>
+  </data>
+  <data name="ProblemWrongPassword" xml:space="preserve">
+    <value>主密码不正确。</value>
+  </data>
+  <data name="ProblemTwoFactorRequired" xml:space="preserve">
+    <value>需要两步登录验证。</value>
+  </data>
+  <data name="ProblemDeviceVerificationRequired" xml:space="preserve">
+    <value>需要设备验证。</value>
+  </data>
+  <data name="ProblemInvalidCode" xml:space="preserve">
+    <value>验证码无效。</value>
+  </data>
+  <data name="ProblemSessionExpired" xml:space="preserve">
+    <value>你的会话已过期。请重新登录。</value>
+  </data>
+  <data name="ProblemNotFound" xml:space="preserve">
+    <value>保险库中未找到该条目。</value>
+  </data>
+  <data name="ProblemAmbiguous" xml:space="preserve">
+    <value>有多个条目匹配。</value>
+  </data>
+  <data name="ProblemNoSuchField" xml:space="preserve">
+    <value>此条目没有该字段。</value>
+  </data>
+  <data name="ProblemNetwork" xml:space="preserve">
+    <value>无法连接服务器。</value>
+  </data>
+  <data name="ProblemServer" xml:space="preserve">
+    <value>服务器拒绝了请求。</value>
+  </data>
+  <data name="ProblemUnsupported" xml:space="preserve">
+    <value>此功能尚不受支持。</value>
+  </data>
+  <data name="ProblemInvalidInput" xml:space="preserve">
+    <value>请检查输入后重试。</value>
+  </data>
+  <data name="ProblemPasswordRequired" xml:space="preserve">
+    <value>此条目需要你的主密码。</value>
+  </data>
+  <data name="ProblemInternal" xml:space="preserve">
+    <value>NativeWarden 发生内部错误。</value>
+  </data>
+  <data name="MethodAuthenticator" xml:space="preserve">
+    <value>验证器应用</value>
+  </data>
+  <data name="MethodEmail" xml:space="preserve">
+    <value>邮箱</value>
+  </data>
+  <data name="MethodDuo" xml:space="preserve">
+    <value>Duo</value>
+  </data>
+  <data name="MethodYubiKey" xml:space="preserve">
+    <value>YubiKey</value>
+  </data>
+  <data name="MethodWebAuthn" xml:space="preserve">
+    <value>通行密钥或安全密钥</value>
+  </data>
+  <data name="MethodOther" xml:space="preserve">
+    <value>其他方式</value>
+  </data>
+  <data name="InstructionsAuthenticator" xml:space="preserve">
+    <value>请输入验证器应用中的 6 位验证码。</value>
+  </data>
+  <data name="InstructionsEmail" xml:space="preserve">
+    <value>请输入发送到你邮箱的验证码。</value>
+  </data>
+  <data name="InstructionsYubiKey" xml:space="preserve">
+    <value>选中验证码字段，然后触摸你的 YubiKey。</value>
+  </data>
+  <data name="InstructionsUnsupported" xml:space="preserve">
+    <value>此验证方式尚不受支持。</value>
+  </data>
+  <data name="Search.PlaceholderText" xml:space="preserve">
+    <value>搜索</value>
+  </data>
+  <data name="SyncButtonText.Text" xml:space="preserve">
+    <value>同步</value>
+  </data>
+  <data name="SyncButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>同步</value>
+  </data>
+  <data name="LockButtonText.Text" xml:space="preserve">
+    <value>锁定</value>
+  </data>
+  <data name="LockButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>锁定</value>
+  </data>
+  <data name="AccountLogOut" xml:space="preserve">
+    <value>退出登录…</value>
+  </data>
+  <data name="SettingsAccount" xml:space="preserve">
+    <value>账户</value>
+  </data>
+  <data name="SettingsAccountAbout" xml:space="preserve">
+    <value>已登录账户与退出登录</value>
+  </data>
+  <data name="VaultNoSelection.Text" xml:space="preserve">
+    <value>未选择条目</value>
+  </data>
+  <data name="NothingFound" xml:space="preserve">
+    <value>没有“{0}”的结果</value>
+  </data>
+  <data name="PlaceAll" xml:space="preserve">
+    <value>所有条目</value>
+  </data>
+  <data name="PlaceFavorites" xml:space="preserve">
+    <value>收藏</value>
+  </data>
+  <data name="PlaceTrash" xml:space="preserve">
+    <value>回收站</value>
+  </data>
+  <data name="PlaceNoFolder" xml:space="preserve">
+    <value>无文件夹</value>
+  </data>
+  <data name="PlaceSends" xml:space="preserve">
+    <value>发送</value>
+  </data>
+  <data name="SectionKinds" xml:space="preserve">
+    <value>类型</value>
+  </data>
+  <data name="SectionFolders" xml:space="preserve">
+    <value>文件夹</value>
+  </data>
+  <data name="SectionCollections" xml:space="preserve">
+    <value>集合</value>
+  </data>
+  <data name="EmptyAll" xml:space="preserve">
+    <value>无条目</value>
+  </data>
+  <data name="EmptyFavorites" xml:space="preserve">
+    <value>无收藏</value>
+  </data>
+  <data name="EmptyTrash" xml:space="preserve">
+    <value>回收站为空</value>
+  </data>
+  <data name="EmptyKind" xml:space="preserve">
+    <value>无{0}</value>
+  </data>
+  <data name="EmptySends" xml:space="preserve">
+    <value>无发送</value>
+  </data>
+  <data name="EmptyHere" xml:space="preserve">
+    <value>此处无条目</value>
+  </data>
+  <data name="KindLogin" xml:space="preserve">
+    <value>登录</value>
+  </data>
+  <data name="KindSecureNote" xml:space="preserve">
+    <value>安全笔记</value>
+  </data>
+  <data name="KindCard" xml:space="preserve">
+    <value>卡片</value>
+  </data>
+  <data name="KindIdentity" xml:space="preserve">
+    <value>身份</value>
+  </data>
+  <data name="KindSshKey" xml:space="preserve">
+    <value>SSH 密钥</value>
+  </data>
+  <data name="KindOther" xml:space="preserve">
+    <value>条目</value>
+  </data>
+  <data name="KindTextSend" xml:space="preserve">
+    <value>文本发送</value>
+  </data>
+  <data name="KindFileSend" xml:space="preserve">
+    <value>文件发送</value>
+  </data>
+  <data name="KindSend" xml:space="preserve">
+    <value>发送</value>
+  </data>
+  <data name="KindLogins" xml:space="preserve">
+    <value>登录</value>
+  </data>
+  <data name="KindSecureNotes" xml:space="preserve">
+    <value>安全笔记</value>
+  </data>
+  <data name="KindCards" xml:space="preserve">
+    <value>卡片</value>
+  </data>
+  <data name="KindIdentities" xml:space="preserve">
+    <value>身份</value>
+  </data>
+  <data name="KindSshKeys" xml:space="preserve">
+    <value>SSH 密钥</value>
+  </data>
+  <data name="KindOthers" xml:space="preserve">
+    <value>其他条目</value>
+  </data>
+  <data name="DetailInTrash" xml:space="preserve">
+    <value>在回收站中</value>
+  </data>
+  <data name="GroupWebsites" xml:space="preserve">
+    <value>网站</value>
+  </data>
+  <data name="GroupIdentification" xml:space="preserve">
+    <value>身份信息</value>
+  </data>
+  <data name="GroupContact" xml:space="preserve">
+    <value>联系方式</value>
+  </data>
+  <data name="GroupAddress" xml:space="preserve">
+    <value>地址</value>
+  </data>
+  <data name="GroupCustom" xml:space="preserve">
+    <value>自定义字段</value>
+  </data>
+  <data name="GroupNotes" xml:space="preserve">
+    <value>备注</value>
+  </data>
+  <data name="GroupSharing" xml:space="preserve">
+    <value>共享</value>
+  </data>
+  <data name="FieldUsername" xml:space="preserve">
+    <value>用户名</value>
+  </data>
+  <data name="FieldPassword" xml:space="preserve">
+    <value>密码</value>
+  </data>
+  <data name="FieldTotp" xml:space="preserve">
+    <value>验证码</value>
+  </data>
+  <data name="FieldUri" xml:space="preserve">
+    <value>网站</value>
+  </data>
+  <data name="FieldNotes" xml:space="preserve">
+    <value>备注</value>
+  </data>
+  <data name="FieldCardholderName" xml:space="preserve">
+    <value>持卡人姓名</value>
+  </data>
+  <data name="FieldCardBrand" xml:space="preserve">
+    <value>品牌</value>
+  </data>
+  <data name="FieldCardNumber" xml:space="preserve">
+    <value>卡号</value>
+  </data>
+  <data name="FieldCardExpiryMonth" xml:space="preserve">
+    <value>到期月份</value>
+  </data>
+  <data name="FieldCardExpiryYear" xml:space="preserve">
+    <value>到期年份</value>
+  </data>
+  <data name="FieldCardSecurityCode" xml:space="preserve">
+    <value>安全码</value>
+  </data>
+  <data name="FieldIdentityTitle" xml:space="preserve">
+    <value>称谓</value>
+  </data>
+  <data name="FieldIdentityFirstName" xml:space="preserve">
+    <value>名</value>
+  </data>
+  <data name="FieldIdentityMiddleName" xml:space="preserve">
+    <value>中间名</value>
+  </data>
+  <data name="FieldIdentityLastName" xml:space="preserve">
+    <value>姓</value>
+  </data>
+  <data name="FieldIdentityCompany" xml:space="preserve">
+    <value>公司</value>
+  </data>
+  <data name="FieldIdentitySsn" xml:space="preserve">
+    <value>社会安全号码</value>
+  </data>
+  <data name="FieldIdentityPassportNumber" xml:space="preserve">
+    <value>护照号码</value>
+  </data>
+  <data name="FieldIdentityLicenseNumber" xml:space="preserve">
+    <value>驾照号码</value>
+  </data>
+  <data name="FieldIdentityEmail" xml:space="preserve">
+    <value>邮箱</value>
+  </data>
+  <data name="FieldIdentityPhone" xml:space="preserve">
+    <value>电话</value>
+  </data>
+  <data name="FieldIdentityAddress1" xml:space="preserve">
+    <value>地址 1</value>
+  </data>
+  <data name="FieldIdentityAddress2" xml:space="preserve">
+    <value>地址 2</value>
+  </data>
+  <data name="FieldIdentityAddress3" xml:space="preserve">
+    <value>地址 3</value>
+  </data>
+  <data name="FieldIdentityCity" xml:space="preserve">
+    <value>城市</value>
+  </data>
+  <data name="FieldIdentityState" xml:space="preserve">
+    <value>州或省</value>
+  </data>
+  <data name="FieldIdentityPostalCode" xml:space="preserve">
+    <value>邮政编码</value>
+  </data>
+  <data name="FieldIdentityCountry" xml:space="preserve">
+    <value>国家/地区</value>
+  </data>
+  <data name="FieldSshPublicKey" xml:space="preserve">
+    <value>公钥</value>
+  </data>
+  <data name="FieldSshFingerprint" xml:space="preserve">
+    <value>指纹</value>
+  </data>
+  <data name="FieldSshPrivateKey" xml:space="preserve">
+    <value>私钥</value>
+  </data>
+  <data name="FieldPasskey" xml:space="preserve">
+    <value>通行密钥</value>
+  </data>
+  <data name="FieldCustom" xml:space="preserve">
+    <value>自定义字段</value>
+  </data>
+  <data name="FieldSendText" xml:space="preserve">
+    <value>文本</value>
+  </data>
+  <data name="FieldSendFile" xml:space="preserve">
+    <value>文件</value>
+  </data>
+  <data name="FieldSendLink" xml:space="preserve">
+    <value>链接</value>
+  </data>
+  <data name="FieldSendDeletion" xml:space="preserve">
+    <value>删除日期</value>
+  </data>
+  <data name="FieldSendExpiration" xml:space="preserve">
+    <value>到期时间</value>
+  </data>
+  <data name="FieldSendAccessCount" xml:space="preserve">
+    <value>访问次数</value>
+  </data>
+  <data name="FieldSendMaxAccessCount" xml:space="preserve">
+    <value>访问上限</value>
+  </data>
+  <data name="FieldSendHideEmail" xml:space="preserve">
+    <value>隐藏我的邮箱</value>
+  </data>
+  <data name="FieldSendDisabled" xml:space="preserve">
+    <value>已禁用</value>
+  </data>
+  <data name="ValueYes" xml:space="preserve">
+    <value>是</value>
+  </data>
+  <data name="ValueNo" xml:space="preserve">
+    <value>否</value>
+  </data>
+  <data name="ValueStandsFor" xml:space="preserve">
+    <value>链接到 {0}</value>
+  </data>
+  <data name="ValueStandsForAnother" xml:space="preserve">
+    <value>链接到其他字段</value>
+  </data>
+  <data name="CommandFavorite.Label" xml:space="preserve">
+    <value>收藏</value>
+  </data>
+  <data name="CommandAttach.Label" xml:space="preserve">
+    <value>添加附件</value>
+  </data>
+  <data name="CommandTrash.Label" xml:space="preserve">
+    <value>移到回收站</value>
+  </data>
+  <data name="CommandRestore.Label" xml:space="preserve">
+    <value>还原</value>
+  </data>
+  <data name="CommandDelete.Label" xml:space="preserve">
+    <value>永久删除</value>
+  </data>
+  <data name="GroupAttachments" xml:space="preserve">
+    <value>附件</value>
+  </data>
+  <data name="GroupPasswordHistory" xml:space="preserve">
+    <value>密码历史记录</value>
+  </data>
+  <data name="GroupCollections" xml:space="preserve">
+    <value>集合</value>
+  </data>
+  <data name="PastUntil" xml:space="preserve">
+    <value>截至 {0}</value>
+  </data>
+  <data name="PastEarlier" xml:space="preserve">
+    <value>更早</value>
+  </data>
+  <data name="ActionSaveCopy" xml:space="preserve">
+    <value>另存副本</value>
+  </data>
+  <data name="ActionRemove" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="AttachmentFallbackName" xml:space="preserve">
+    <value>附件</value>
+  </data>
+  <data name="StatusSynced" xml:space="preserve">
+    <value>已同步 {0}</value>
+  </data>
+  <data name="DetailCreated" xml:space="preserve">
+    <value>创建于 {0}</value>
+  </data>
+  <data name="DetailChanged" xml:space="preserve">
+    <value>更新于 {0}</value>
+  </data>
+  <data name="CommandEdit.Label" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="CommandTypeIntoApp.Label" xml:space="preserve">
+    <value>输入到其他应用</value>
+  </data>
+  <data name="CommandTypeIntoApp.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>输入到其他应用</value>
+  </data>
+  <data name="NewButtonText.Text" xml:space="preserve">
+    <value>新建</value>
+  </data>
+  <data name="EditorSave.Content" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="EditorCancel.Content" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="EditorName" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="EditorNewLogin" xml:space="preserve">
+    <value>新建登录</value>
+  </data>
+  <data name="EditorEditLogin" xml:space="preserve">
+    <value>编辑登录</value>
+  </data>
+  <data name="EditorNewSecureNote" xml:space="preserve">
+    <value>新建安全笔记</value>
+  </data>
+  <data name="EditorEditSecureNote" xml:space="preserve">
+    <value>编辑安全笔记</value>
+  </data>
+  <data name="EditorNewCard" xml:space="preserve">
+    <value>新建卡片</value>
+  </data>
+  <data name="EditorEditCard" xml:space="preserve">
+    <value>编辑卡片</value>
+  </data>
+  <data name="EditorNewIdentity" xml:space="preserve">
+    <value>新建身份</value>
+  </data>
+  <data name="EditorEditIdentity" xml:space="preserve">
+    <value>编辑身份</value>
+  </data>
+  <data name="EditorNewSshKey" xml:space="preserve">
+    <value>新建 SSH 密钥</value>
+  </data>
+  <data name="EditorEditSshKey" xml:space="preserve">
+    <value>编辑 SSH 密钥</value>
+  </data>
+  <data name="EditorNewTextSend" xml:space="preserve">
+    <value>新建文本发送</value>
+  </data>
+  <data name="EditorEditTextSend" xml:space="preserve">
+    <value>编辑文本发送</value>
+  </data>
+  <data name="EditorNewFileSend" xml:space="preserve">
+    <value>新建文件发送</value>
+  </data>
+  <data name="EditorEditFileSend" xml:space="preserve">
+    <value>编辑文件发送</value>
+  </data>
+  <data name="EditorNewOther" xml:space="preserve">
+    <value>新建条目</value>
+  </data>
+  <data name="EditorEditOther" xml:space="preserve">
+    <value>编辑条目</value>
+  </data>
+  <data name="EditingTotp" xml:space="preserve">
+    <value>验证器密钥</value>
+  </data>
+  <data name="EditingValue" xml:space="preserve">
+    <value>值</value>
+  </data>
+  <data name="EditingChecked" xml:space="preserve">
+    <value>已选中</value>
+  </data>
+  <data name="EditingSendDeletion" xml:space="preserve">
+    <value>删除于</value>
+  </data>
+  <data name="EditingSendExpiration" xml:space="preserve">
+    <value>到期于</value>
+  </data>
+  <data name="EditingSendMaxAccessCount" xml:space="preserve">
+    <value>访问上限</value>
+  </data>
+  <data name="EditingSendPassword" xml:space="preserve">
+    <value>访问密码</value>
+  </data>
+  <data name="EditingSendHideEmail" xml:space="preserve">
+    <value>隐藏我的邮箱</value>
+  </data>
+  <data name="EditingSendDisabled" xml:space="preserve">
+    <value>禁用发送</value>
+  </data>
+  <data name="EditorFieldName" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="EditorGenerate" xml:space="preserve">
+    <value>生成</value>
+  </data>
+  <data name="EditorGenerateKey" xml:space="preserve">
+    <value>生成新密钥</value>
+  </data>
+  <data name="EditorScan" xml:space="preserve">
+    <value>扫描屏幕上的二维码</value>
+  </data>
+  <data name="EditorScanHint" xml:space="preserve">
+    <value>拖动框选二维码。按 Esc 取消。</value>
+  </data>
+  <data name="EditorScanned" xml:space="preserve">
+    <value>已扫描验证器密钥</value>
+  </data>
+  <data name="EditorConceal" xml:space="preserve">
+    <value>隐藏值</value>
+  </data>
+  <data name="EditorMatching" xml:space="preserve">
+    <value>匹配检测</value>
+  </data>
+  <data name="EditorChooseFile" xml:space="preserve">
+    <value>选择文件…</value>
+  </data>
+  <data name="EditorNoFile" xml:space="preserve">
+    <value>未选择文件</value>
+  </data>
+  <data name="EditorHidden" xml:space="preserve">
+    <value>已隐藏。选择“显示”以查看或编辑。</value>
+  </data>
+  <data name="EditorFolder" xml:space="preserve">
+    <value>文件夹</value>
+  </data>
+  <data name="EditorNoFolder" xml:space="preserve">
+    <value>无文件夹</value>
+  </data>
+  <data name="EditorFavorite" xml:space="preserve">
+    <value>收藏</value>
+  </data>
+  <data name="EditorReprompt" xml:space="preserve">
+    <value>要求重新输入主密码</value>
+  </data>
+  <data name="AddWebsite" xml:space="preserve">
+    <value>添加网站</value>
+  </data>
+  <data name="AddField" xml:space="preserve">
+    <value>添加字段</value>
+  </data>
+  <data name="AddCheckbox" xml:space="preserve">
+    <value>添加复选框</value>
+  </data>
+  <data name="AddLinkedField" xml:space="preserve">
+    <value>添加链接字段</value>
+  </data>
+  <data name="ChoiceNone" xml:space="preserve">
+    <value>无</value>
+  </data>
+  <data name="ChoiceLeave" xml:space="preserve">
+    <value>保留当前</value>
+  </data>
+  <data name="LifetimeNever" xml:space="preserve">
+    <value>从不</value>
+  </data>
+  <data name="LifetimeHour" xml:space="preserve">
+    <value>1 小时</value>
+  </data>
+  <data name="LifetimeHours" xml:space="preserve">
+    <value>{0} 小时</value>
+  </data>
+  <data name="LifetimeDay" xml:space="preserve">
+    <value>1 天</value>
+  </data>
+  <data name="LifetimeDays" xml:space="preserve">
+    <value>{0} 天</value>
+  </data>
+  <data name="MatchDefault" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="MatchDomain" xml:space="preserve">
+    <value>基础域名</value>
+  </data>
+  <data name="MatchHost" xml:space="preserve">
+    <value>主机</value>
+  </data>
+  <data name="MatchStartsWith" xml:space="preserve">
+    <value>开头匹配</value>
+  </data>
+  <data name="MatchExact" xml:space="preserve">
+    <value>完全匹配</value>
+  </data>
+  <data name="MatchRegularExpression" xml:space="preserve">
+    <value>正则表达式</value>
+  </data>
+  <data name="MatchNever" xml:space="preserve">
+    <value>从不</value>
+  </data>
+  <data name="NewButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>新建</value>
+  </data>
+  <data name="NewFolder" xml:space="preserve">
+    <value>文件夹…</value>
+  </data>
+  <data name="FolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>文件夹</value>
+  </data>
+  <data name="FolderRename.Text" xml:space="preserve">
+    <value>重命名文件夹…</value>
+  </data>
+  <data name="FolderDelete.Text" xml:space="preserve">
+    <value>删除文件夹…</value>
+  </data>
+  <data name="FolderDialogNew" xml:space="preserve">
+    <value>新建文件夹</value>
+  </data>
+  <data name="FolderDialogRename" xml:space="preserve">
+    <value>重命名文件夹</value>
+  </data>
+  <data name="FolderDialogName" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="FolderDialogCreate" xml:space="preserve">
+    <value>创建</value>
+  </data>
+  <data name="FolderDialogRenameConfirm" xml:space="preserve">
+    <value>重命名</value>
+  </data>
+  <data name="CommandCopyLink.Label" xml:space="preserve">
+    <value>复制链接</value>
+  </data>
+  <data name="CommandRemovePassword.Label" xml:space="preserve">
+    <value>移除密码</value>
+  </data>
+  <data name="SettingsTitle" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="SettingsGeneral" xml:space="preserve">
+    <value>通用</value>
+  </data>
+  <data name="SettingsAutoType" xml:space="preserve">
+    <value>自动输入</value>
+  </data>
+  <data name="SettingsGeneralAbout" xml:space="preserve">
+    <value>系统托盘、启动、网站图标和同步</value>
+  </data>
+  <data name="SettingsSecurityAbout" xml:space="preserve">
+    <value>保险库锁定、剪贴板和 Windows Hello</value>
+  </data>
+  <data name="SettingsBrowsersAbout" xml:space="preserve">
+    <value>浏览器扩展和排除的站点</value>
+  </data>
+  <data name="SettingsAutoTypeAbout" xml:space="preserve">
+    <value>用键盘快捷键将登录信息输入其他应用</value>
+  </data>
+  <data name="SettingsSshAgentAbout" xml:space="preserve">
+    <value>在 ssh 和 git 中使用保险库中的 SSH 密钥</value>
+  </data>
+  <data name="SettingsSecurity" xml:space="preserve">
+    <value>安全</value>
+  </data>
+  <data name="SettingsVault" xml:space="preserve">
+    <value>保险库</value>
+  </data>
+  <data name="SettingsGenerator" xml:space="preserve">
+    <value>密码生成器</value>
+  </data>
+  <data name="SettingLockTimeoutDescription" xml:space="preserve">
+    <value>无操作达到此时长后自动锁定保险库。</value>
+  </data>
+  <data name="SettingClearClipboardDescription" xml:space="preserve">
+    <value>自动清除剪贴板中复制的密码和验证码。</value>
+  </data>
+  <data name="SettingSyncIntervalDescription" xml:space="preserve">
+    <value>本地保险库与服务器同步的频率。</value>
+  </data>
+  <data name="SettingWebsiteIconsDescription" xml:space="preserve">
+    <value>图标通过将你保存的网站主机名发送到服务器来获取。</value>
+  </data>
+  <data name="SettingSshAgentDescription" xml:space="preserve">
+    <value>私钥保留在保险库中，由 NativeWarden 为应用签署请求。</value>
+  </data>
+  <data name="SettingSshAgentAskDescription" xml:space="preserve">
+    <value>控制 NativeWarden 在签署前何时请求批准。</value>
+  </data>
+  <data name="EditorGeneratorOptions" xml:space="preserve">
+    <value>密码选项</value>
+  </data>
+  <data name="EditorGeneratorOptionsTip" xml:space="preserve">
+    <value>密码生成器选项</value>
+  </data>
+  <data name="GeneratorMadeOf" xml:space="preserve">
+    <value>选项</value>
+  </data>
+  <data name="GeneratorItem.Content" xml:space="preserve">
+    <value>生成器</value>
+  </data>
+  <data name="SettingsAnother" xml:space="preserve">
+    <value>重新生成</value>
+  </data>
+  <data name="SettingLockTimeout" xml:space="preserve">
+    <value>锁定保险库于</value>
+  </data>
+  <data name="SettingLockWhenAway" xml:space="preserve">
+    <value>睡眠或锁屏时锁定保险库</value>
+  </data>
+  <data name="SettingSyncInterval" xml:space="preserve">
+    <value>同步保险库每</value>
+  </data>
+  <data name="SettingClearClipboard" xml:space="preserve">
+    <value>清除剪贴板于</value>
+  </data>
+  <data name="SettingWebsiteIcons" xml:space="preserve">
+    <value>显示网站图标</value>
+  </data>
+  <data name="SettingSshAgent" xml:space="preserve">
+    <value>启用 SSH 代理</value>
+  </data>
+  <data name="SettingSshAgentAsk" xml:space="preserve">
+    <value>签署前请求批准</value>
+  </data>
+  <data name="SettingGeneratorLength" xml:space="preserve">
+    <value>长度</value>
+  </data>
+  <data name="SettingGeneratorLowercase" xml:space="preserve">
+    <value>小写字母</value>
+  </data>
+  <data name="SettingGeneratorUppercase" xml:space="preserve">
+    <value>大写字母</value>
+  </data>
+  <data name="SettingGeneratorDigits" xml:space="preserve">
+    <value>数字</value>
+  </data>
+  <data name="SettingGeneratorSymbols" xml:space="preserve">
+    <value>符号</value>
+  </data>
+  <data name="SettingGeneratorAvoidAmbiguous" xml:space="preserve">
+    <value>避开易混淆字符 (l, I, O, 1, 0)</value>
+  </data>
+  <data name="SettingStatusIcon" xml:space="preserve">
+    <value>关闭时保持在系统托盘中运行</value>
+  </data>
+  <data name="SettingCharacters" xml:space="preserve">
+    <value>{0} 个字符</value>
+  </data>
+  <data name="SshAskAlways" xml:space="preserve">
+    <value>每次</value>
+  </data>
+  <data name="SshAskUntilLocked" xml:space="preserve">
+    <value>每次解锁后一次</value>
+  </data>
+  <data name="SshAskNever" xml:space="preserve">
+    <value>从不</value>
+  </data>
+  <data name="DurationNever" xml:space="preserve">
+    <value>从不</value>
+  </data>
+  <data name="DurationOnlyWhenAsked" xml:space="preserve">
+    <value>仅手动</value>
+  </data>
+  <data name="DurationSecond" xml:space="preserve">
+    <value>1 秒</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="DurationMinute" xml:space="preserve">
+    <value>1 分钟</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} 分钟</value>
+  </data>
+  <data name="DurationHour" xml:space="preserve">
+    <value>1 小时</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} 小时</value>
+  </data>
+  <data name="DurationDay" xml:space="preserve">
+    <value>1 天</value>
+  </data>
+  <data name="DurationDays" xml:space="preserve">
+    <value>{0} 天</value>
+  </data>
+  <data name="SettingsSshAgent" xml:space="preserve">
+    <value>SSH 代理</value>
+  </data>
+  <data name="SshListensAt" xml:space="preserve">
+    <value>将 ssh 配置为使用此代理地址：</value>
+  </data>
+  <data name="SshCopyShell" xml:space="preserve">
+    <value>复制 shell 命令</value>
+  </data>
+  <data name="SshCopyConfig" xml:space="preserve">
+    <value>复制 ~/.ssh/config 片段</value>
+  </data>
+  <data name="SshAskTitle" xml:space="preserve">
+    <value>允许 SSH 密钥“{0}”？</value>
+  </data>
+  <data name="SshAllow" xml:space="preserve">
+    <value>允许</value>
+  </data>
+  <data name="SshDeny" xml:space="preserve">
+    <value>拒绝</value>
+  </data>
+  <data name="SshAskerUnknown" xml:space="preserve">
+    <value>此电脑上的一个应用</value>
+  </data>
+  <data name="SshAskerProgram" xml:space="preserve">
+    <value>“{0}”</value>
+  </data>
+  <data name="SshAskerStarted" xml:space="preserve">
+    <value>“{0}”（由“{1}”启动）</value>
+  </data>
+  <data name="SshPurposeLoginAs" xml:space="preserve">
+    <value>{0} 想要以“{1}”身份登录服务器。</value>
+  </data>
+  <data name="SshPurposeLogin" xml:space="preserve">
+    <value>{0} 想要登录服务器。</value>
+  </data>
+  <data name="SshPurposeGit" xml:space="preserve">
+    <value>{0} 想要签署 Git 提交或标签。</value>
+  </data>
+  <data name="SshPurposeSignatureOf" xml:space="preserve">
+    <value>{0} 想要签署“{1}”请求。</value>
+  </data>
+  <data name="SshPurposeUnknown" xml:space="preserve">
+    <value>{0} 请求了一个未指明用途的签名。</value>
+  </data>
+  <data name="SshForwarded" xml:space="preserve">
+    <value>此请求通过 SSH 代理转发来自远程计算机。任何能访问该计算机的人都可以发出此请求。</value>
+  </data>
+  <data name="SshWaitingAsk" xml:space="preserve">
+    <value>{0} 解锁保险库以查看 SSH 密钥“{1}”的请求，或保持锁定以拒绝。</value>
+  </data>
+  <data name="SshWaitingLet" xml:space="preserve">
+    <value>{0} 解锁保险库以允许 SSH 密钥“{1}”，或保持锁定以拒绝。</value>
+  </data>
+  <data name="GroupSsh" xml:space="preserve">
+    <value>SSH 配置</value>
+  </data>
+  <data name="SshSetupExplains" xml:space="preserve">
+    <value>要将此密钥专用于特定服务器，请保存公钥并将这些行添加到 ~/.ssh/config，将 example.com 替换为你的服务器主机名。私钥保留在保险库中，在设置中启用 SSH 代理时由其使用。</value>
+  </data>
+  <data name="SshSetupSave" xml:space="preserve">
+    <value>保存公钥…</value>
+  </data>
+  <data name="SshSetupCopy" xml:space="preserve">
+    <value>复制 ~/.ssh/config 片段</value>
+  </data>
+  <data name="SshSetupNotSaved" xml:space="preserve">
+    <value>无法保存公钥</value>
+  </data>
+  <data name="TrayTip" xml:space="preserve">
+    <value>NativeWarden</value>
+  </data>
+  <data name="TrayOpen" xml:space="preserve">
+    <value>打开 NativeWarden</value>
+  </data>
+  <data name="TrayLock" xml:space="preserve">
+    <value>锁定</value>
+  </data>
+  <data name="TrayQuit" xml:space="preserve">
+    <value>退出</value>
+  </data>
+  <data name="SettingsApp" xml:space="preserve">
+    <value>应用</value>
+  </data>
+  <data name="SettingAutotype" xml:space="preserve">
+    <value>启用自动输入键盘快捷键</value>
+  </data>
+  <data name="SettingAutotypeByShortcut" xml:space="preserve">
+    <value>使用键盘快捷键</value>
+  </data>
+  <data name="SettingAutotypeByShortcutDescription" xml:space="preserve">
+    <value>在其他应用中按下快捷键，将匹配的登录信息输入到该应用</value>
+  </data>
+  <data name="SettingsBrowsers" xml:space="preserve">
+    <value>浏览器</value>
+  </data>
+  <data name="SettingBrowser" xml:space="preserve">
+    <value>启用浏览器扩展集成</value>
+  </data>
+  <data name="SettingBrowserFillsAtOnce" xml:space="preserve">
+    <value>单个匹配时立即自动填充</value>
+  </data>
+  <data name="SettingBrowserNote" xml:space="preserve">
+    <value>为 Chrome、Edge、Firefox 或兼容浏览器安装 NativeWarden 扩展。启用后，此电脑上的浏览器将注册以连接到 NativeWarden，保险库解锁时扩展可自动填充匹配的登录。如果“单个匹配时立即自动填充”已打开，在只有一个匹配登录的页面上触发扩展会立即填充；再次触发可选择其他登录或搜索。</value>
+  </data>
+  <data name="SettingBrowserPackaged" xml:space="preserve">
+    <value>Microsoft Store 版本尚不支持 NativeWarden 浏览器扩展，因为打包应用无法为浏览器注册本机消息主机。</value>
+  </data>
+  <data name="SettingAutotypeShortcut" xml:space="preserve">
+    <value>键盘快捷键</value>
+  </data>
+  <data name="SettingAutotypeShortcutPress" xml:space="preserve">
+    <value>按下新的快捷键</value>
+  </data>
+  <data name="SettingAutotypeShortcutNamed" xml:space="preserve">
+    <value>键盘快捷键：{0}。激活以更改。</value>
+  </data>
+  <data name="SettingAutotypeNote" xml:space="preserve">
+    <value>在其他应用中按下快捷键，打开包含该窗口匹配登录字段（用户名、密码、验证码和自定义字段）的面板。聚焦某个字段并点击“输入”，或按住快捷键修饰键加行号。再次按下快捷键可关闭面板。如果没有登录匹配或有多个登录匹配，你可以选择一个，并可选择为该窗口记住它。</value>
+  </data>
+  <data name="SettingAutotypeTaken" xml:space="preserve">
+    <value>{0} 已被占用</value>
+  </data>
+  <data name="SettingAutotypeTakenNote" xml:space="preserve">
+    <value>另一个应用已在使用此快捷键。请选择其他快捷键，或关闭该应用并将此设置关闭再打开。</value>
+  </data>
+  <data name="TypingTitle" xml:space="preserve">
+    <value>自动输入登录</value>
+  </data>
+  <data name="CodeTitle" xml:space="preserve">
+    <value>验证码</value>
+  </data>
+  <data name="CodeCopy" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="SaveTitle" xml:space="preserve">
+    <value>保存登录</value>
+  </data>
+  <data name="SaveAskNew" xml:space="preserve">
+    <value>保存此登录？</value>
+  </data>
+  <data name="SaveAskUpdate" xml:space="preserve">
+    <value>更新密码？</value>
+  </data>
+  <data name="SaveNoUsername" xml:space="preserve">
+    <value>无用户名</value>
+  </data>
+  <data name="SaveHasAnother" xml:space="preserve">
+    <value>“{0}”已保存了不同的密码。</value>
+  </data>
+  <data name="SaveHasAnotherAsks" xml:space="preserve">
+    <value>“{0}”已保存了不同的密码，更新需要你的主密码。</value>
+  </data>
+  <data name="SaveMasterPassword" xml:space="preserve">
+    <value>主密码</value>
+  </data>
+  <data name="SaveWrongPassword" xml:space="preserve">
+    <value>主密码不正确。</value>
+  </data>
+  <data name="SaveEdit" xml:space="preserve">
+    <value>编辑…</value>
+  </data>
+  <data name="SaveEditTip" xml:space="preserve">
+    <value>保存前在 NativeWarden 中查看和编辑</value>
+  </data>
+  <data name="SaveNever" xml:space="preserve">
+    <value>此站点永不保存</value>
+  </data>
+  <data name="SaveNeverTip" xml:space="preserve">
+    <value>不再提示保存此站点的登录。你可以在设置中管理排除的站点。</value>
+  </data>
+  <data name="SettingNeverSaves" xml:space="preserve">
+    <value>永不保存登录的站点</value>
+  </data>
+  <data name="SettingNeverNone" xml:space="preserve">
+    <value>无排除的站点</value>
+  </data>
+  <data name="SettingNeverNote" xml:space="preserve">
+    <value>通过“此站点永不保存”忽略的站点会显示在这里。更新已保存登录的密码仍会提示。</value>
+  </data>
+  <data name="SettingNeverRemove" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="SettingNeverRemoveNamed" xml:space="preserve">
+    <value>移除 {0}</value>
+  </data>
+  <data name="SaveSave" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="SaveUpdate" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="SaveNotNow" xml:space="preserve">
+    <value>暂不</value>
+  </data>
+  <data name="SaveNotSaved" xml:space="preserve">
+    <value>无法保存：{0}</value>
+  </data>
+  <data name="TypingInto" xml:space="preserve">
+    <value>目标窗口：“{0}”</value>
+  </data>
+  <data name="TypingSearch" xml:space="preserve">
+    <value>搜索登录</value>
+  </data>
+  <data name="TypingLogins" xml:space="preserve">
+    <value>登录</value>
+  </data>
+  <data name="TypingNoneForWindow" xml:space="preserve">
+    <value>没有与此窗口匹配的登录。在下方搜索登录。</value>
+  </data>
+  <data name="TypingNoneFound" xml:space="preserve">
+    <value>未找到匹配的登录。</value>
+  </data>
+  <data name="TypingCautionBrowser" xml:space="preserve">
+    <value>这是网页浏览器。NativeWarden 无法验证当前网站 URL，请确保你在正确的页面上。</value>
+  </data>
+  <data name="TypingCancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="TypingChoose" xml:space="preserve">
+    <value>选择</value>
+  </data>
+  <data name="TypingFieldUsername" xml:space="preserve">
+    <value>用户名</value>
+  </data>
+  <data name="TypingFieldPassword" xml:space="preserve">
+    <value>密码</value>
+  </data>
+  <data name="TypingFieldCode" xml:space="preserve">
+    <value>验证码</value>
+  </data>
+  <data name="TypingType" xml:space="preserve">
+    <value>输入</value>
+  </data>
+  <data name="TypingTypeNamed" xml:space="preserve">
+    <value>输入：{0}</value>
+  </data>
+  <data name="TypingPanelClose" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="TypingPanelHint" xml:space="preserve">
+    <value>点击“{0}”中的字段以输入。</value>
+  </data>
+  <data name="TypingRemember" xml:space="preserve">
+    <value>为标题包含以下内容的窗口记住此登录</value>
+  </data>
+  <data name="TypingRememberWords" xml:space="preserve">
+    <value>窗口标题匹配</value>
+  </data>
+  <data name="TypingRemembered" xml:space="preserve">
+    <value>已为标题含“{0}”的窗口记住。</value>
+  </data>
+  <data name="TypingNotRemembered" xml:space="preserve">
+    <value>无法为此窗口记住：{0}</value>
+  </data>
+  <data name="TypingClose" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="TypingAsksPassword" xml:space="preserve">
+    <value>“{0}”在自动输入前需要你的主密码。</value>
+  </data>
+  <data name="TypingMasterPassword" xml:space="preserve">
+    <value>主密码</value>
+  </data>
+  <data name="TypingWrong" xml:space="preserve">
+    <value>主密码不正确。</value>
+  </data>
+  <data name="TypingSubmit" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="TypingUnreachable" xml:space="preserve">
+    <value>NativeWarden 无法输入到此窗口，因为它以管理员身份运行。Windows 会阻止标准应用向提升权限的窗口发送输入。</value>
+  </data>
+  <data name="TypingWaiting" xml:space="preserve">
+    <value>解锁保险库以将登录自动输入到“{0}”。</value>
+  </data>
+  <data name="StartupSetting" xml:space="preserve">
+    <value>登录 Windows 时启动 NativeWarden</value>
+  </data>
+  <data name="StartupSettingQuiet" xml:space="preserve">
+    <value>以最小化方式启动到系统托盘。</value>
+  </data>
+  <data name="StartupSettingOffInWindows" xml:space="preserve">
+    <value>Windows 中已禁用启动。请在 Windows 设置 &gt; 应用 &gt; 启动 中重新打开。</value>
+  </data>
+  <data name="StartupSettingOpen" xml:space="preserve">
+    <value>打开启动设置</value>
+  </data>
+  <data name="StartupSettingProblem" xml:space="preserve">
+    <value>无法更新 Windows 启动设置</value>
+  </data>
+  <data name="ActionCopy" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="ActionCopied" xml:space="preserve">
+    <value>已复制</value>
+  </data>
+  <data name="ActionShow" xml:space="preserve">
+    <value>显示</value>
+  </data>
+  <data name="ActionHide" xml:space="preserve">
+    <value>隐藏</value>
+  </data>
+  <data name="ActionOpen" xml:space="preserve">
+    <value>在浏览器中打开</value>
+  </data>
+  <data name="SecondsLeft" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="ActivityLoggingIn" xml:space="preserve">
+    <value>正在登录…</value>
+  </data>
+  <data name="ActivityUnlocking" xml:space="preserve">
+    <value>正在解锁…</value>
+  </data>
+  <data name="ActivitySyncing" xml:space="preserve">
+    <value>正在同步…</value>
+  </data>
+  <data name="ActivitySaving" xml:space="preserve">
+    <value>正在保存…</value>
+  </data>
+  <data name="ActivityDownloading" xml:space="preserve">
+    <value>正在下载…</value>
+  </data>
+  <data name="ActivityVerifying" xml:space="preserve">
+    <value>正在验证…</value>
+  </data>
+  <data name="AskPasswordTitle" xml:space="preserve">
+    <value>主密码</value>
+  </data>
+  <data name="AskPasswordBody" xml:space="preserve">
+    <value>“{0}”需要你的主密码。</value>
+  </data>
+  <data name="AskPasswordWrong" xml:space="preserve">
+    <value>主密码不正确。</value>
+  </data>
+  <data name="AskPasswordConfirm" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="SettingsUpdates" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="SettingUpdateChecks" xml:space="preserve">
+    <value>自动检查更新</value>
+  </data>
+  <data name="SettingUpdateChecksDescription" xml:space="preserve">
+    <value>每天向 GitHub 查询一次新版本。在你选择更新之前不会下载任何内容。</value>
+  </data>
+  <data name="UpdateVersion" xml:space="preserve">
+    <value>NativeWarden {0}</value>
+  </data>
+  <data name="UpdateCheckNow" xml:space="preserve">
+    <value>检查更新</value>
+  </data>
+  <data name="UpdateChecking" xml:space="preserve">
+    <value>正在检查更新…</value>
+  </data>
+  <data name="UpdateUpToDate" xml:space="preserve">
+    <value>你已使用最新版本。</value>
+  </data>
+  <data name="UpdateCheckFailed" xml:space="preserve">
+    <value>无法检查更新。{0}</value>
+  </data>
+  <data name="UpdateListUntrusted" xml:space="preserve">
+    <value>无法检查更新：更新列表无法验证。</value>
+  </data>
+  <data name="UpdateAvailableTitle" xml:space="preserve">
+    <value>NativeWarden {0} 可用</value>
+  </data>
+  <data name="UpdateAvailableMessage" xml:space="preserve">
+    <value>立即更新以安装。完成后 NativeWarden 将重启。</value>
+  </data>
+  <data name="UpdateAvailableFromZip" xml:space="preserve">
+    <value>从发布页面下载以替换此副本。</value>
+  </data>
+  <data name="UpdateNow" xml:space="preserve">
+    <value>立即更新</value>
+  </data>
+  <data name="UpdateDownload" xml:space="preserve">
+    <value>下载</value>
+  </data>
+  <data name="UpdateWhatsNew" xml:space="preserve">
+    <value>更新内容</value>
+  </data>
+  <data name="UpdateSkip" xml:space="preserve">
+    <value>跳过此版本</value>
+  </data>
+  <data name="UpdateDownloading" xml:space="preserve">
+    <value>正在下载 NativeWarden {0}…</value>
+  </data>
+  <data name="UpdateInstalling" xml:space="preserve">
+    <value>正在安装 NativeWarden {0}。NativeWarden 将重启。</value>
+  </data>
+  <data name="UpdateFailedTitle" xml:space="preserve">
+    <value>无法安装更新</value>
+  </data>
+  <data name="UpdateDownloadFailed" xml:space="preserve">
+    <value>下载失败。{0}</value>
+  </data>
+  <data name="UpdateNotGenuine" xml:space="preserve">
+    <value>下载内容与发布版本不符，已丢弃。</value>
+  </data>
+  <data name="UpdateTryAgain" xml:space="preserve">
+    <value>重试</value>
+  </data>
+</root>

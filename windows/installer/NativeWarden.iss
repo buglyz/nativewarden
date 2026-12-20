@@ -1,4 +1,4 @@
-; Inno Setup 6 installer script for NativeWarden on Windows. Compiled by ..\package.ps1,
+﻿; Inno Setup 6 installer script for NativeWarden on Windows. Compiled by ..\package.ps1,
 ; which passes the version, target architecture, staged build directory, and output name:
 ;
 ;   ISCC /DAppVersion=1.2.0 /DArch=x64 /DSourceDir=... /DOutputDir=... /DOutputName=... NativeWarden.iss
@@ -97,10 +97,37 @@ ChangesEnvironment=yes
 
 [Tasks]
 ; The `nw` CLI lives in its own `bin` subdirectory so adding it to PATH doesn't expose internal app binaries.
-Name: "path"; Description: "Add the nw command to PATH"; GroupDescription: "Command-line tool:"
+Name: "path"; Description: "{cm:TaskPathDescription}"; GroupDescription: "{cm:TaskPathGroup}"
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+#ifdef HasZhHans
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+#endif
+
+[CustomMessages]
+english.TaskPathDescription=Add the nw command to PATH
+english.TaskPathGroup=Command-line tool:
+english.RuntimeTitle=Windows App Runtime
+english.RuntimeSubtitle=NativeWarden requires the Windows App Runtime, which is not yet installed on this PC.
+english.RuntimeDownloading=Downloading Windows App Runtime from Microsoft (about 125 MB)...
+english.RuntimeDownloadFailed=NativeWarden requires the Windows App Runtime %1, which could not be downloaded from Microsoft:
+english.RuntimeDownloadFailedHint=Download and install it manually from %1, then run this installer again.
+english.RuntimeInstalling=Installing Windows App Runtime...
+english.RuntimeInstallFailed=Could not install the Windows App Runtime required by NativeWarden: %1
+english.RuntimeInstallExitCode=Could not install the Windows App Runtime required by NativeWarden: Microsoft's installer exited with code %1.
+#ifdef HasZhHans
+chinesesimplified.TaskPathDescription=将 nw 命令添加到 PATH
+chinesesimplified.TaskPathGroup=命令行工具：
+chinesesimplified.RuntimeTitle=Windows App Runtime
+chinesesimplified.RuntimeSubtitle=NativeWarden 需要 Windows App Runtime，但此电脑尚未安装。
+chinesesimplified.RuntimeDownloading=正在从 Microsoft 下载 Windows App Runtime（约 125 MB）…
+chinesesimplified.RuntimeDownloadFailed=NativeWarden 需要 Windows App Runtime %1，但无法从 Microsoft 下载：
+chinesesimplified.RuntimeDownloadFailedHint=请手动从 %1 下载并安装，然后重新运行此安装程序。
+chinesesimplified.RuntimeInstalling=正在安装 Windows App Runtime…
+chinesesimplified.RuntimeInstallFailed=无法安装 NativeWarden 所需的 Windows App Runtime：%1
+chinesesimplified.RuntimeInstallExitCode=无法安装 NativeWarden 所需的 Windows App Runtime：Microsoft 安装程序退出代码为 %1。
+#endif
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -188,8 +215,8 @@ var
 
 procedure InitializeWizard;
 begin
-  RuntimePage := CreateOutputProgressPage('Windows App Runtime',
-    'NativeWarden requires the Windows App Runtime, which is not yet installed on this PC.');
+  RuntimePage := CreateOutputProgressPage(CustomMessage('RuntimeTitle'),
+    CustomMessage('RuntimeSubtitle'));
 end;
 
 // Checks whether a compatible Windows App Runtime framework package is installed for this
@@ -219,24 +246,24 @@ begin
   Result := '';
   if HasRuntime then
     exit;
-  RuntimePage.SetText('Downloading Windows App Runtime from Microsoft (about 125 MB)...', '');
+  RuntimePage.SetText(CustomMessage('RuntimeDownloading'), '');
   RuntimePage.SetProgress(0, 0);
   RuntimePage.Show;
   try
     try
       DownloadTemporaryFile('{#RuntimeUrl}', 'WindowsAppRuntimeInstall.exe', '{#RuntimeSha256}', nil);
     except
-      Result := 'NativeWarden requires the Windows App Runtime {#RuntimeRelease}, which could not be downloaded from Microsoft:' + #13#10#13#10 +
+      Result := FmtMessage(CustomMessage('RuntimeDownloadFailed'), ['{#RuntimeRelease}']) + #13#10#13#10 +
         GetExceptionMessage + #13#10#13#10 +
-        'Download and install it manually from {#RuntimeUrl}, then run this installer again.';
+        FmtMessage(CustomMessage('RuntimeDownloadFailedHint'), ['{#RuntimeUrl}']);
       exit;
     end;
-    RuntimePage.SetText('Installing Windows App Runtime...', '');
+    RuntimePage.SetText(CustomMessage('RuntimeInstalling'), '');
     Fetched := ExpandConstant('{tmp}\WindowsAppRuntimeInstall.exe');
     if not Exec(Fetched, '--quiet', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-      Result := 'Could not install the Windows App Runtime required by NativeWarden: ' + SysErrorMessage(ResultCode)
+      Result := FmtMessage(CustomMessage('RuntimeInstallFailed'), [SysErrorMessage(ResultCode)])
     else if ResultCode <> 0 then
-      Result := 'Could not install the Windows App Runtime required by NativeWarden: Microsoft''s installer exited with code ' + IntToStr(ResultCode) + '.';
+      Result := FmtMessage(CustomMessage('RuntimeInstallExitCode'), [IntToStr(ResultCode)]);
   finally
     RuntimePage.Hide;
   end;
