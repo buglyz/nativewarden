@@ -1,0 +1,330 @@
+{
+  "language": {
+    "message": "zh-CN",
+    "description": "BCP 47 language tag for this locale (for example, en, de, or pt-BR). Used for the HTML lang attribute; not shown to users."
+  },
+  "name": {
+    "message": "NativeWarden",
+    "description": "Name of the browser extension."
+  },
+  "description": {
+    "message": "自动填充保存在 NativeWarden 桌面应用中的登录信息。需要在此电脑上安装 NativeWarden。",
+    "description": "Extension description shown in the browser's extensions list and store listings."
+  },
+  "action": {
+    "message": "用 NativeWarden 填充登录信息",
+    "description": "Tooltip for the extension's toolbar button and in-page field button."
+  },
+  "loginsFor": {
+    "message": "$SITE$ 的登录信息",
+    "description": "Heading above the list of matching logins for the current site.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "noLogins": {
+    "message": "没有为 $SITE$ 保存的登录信息。",
+    "description": "Shown when the vault is unlocked and no logins match the current site.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "noUsername": {
+    "message": "无用户名",
+    "description": "Secondary text under a login that has no username."
+  },
+  "asksAgain": {
+    "message": "需要主密码",
+    "description": "Secondary text under a login that requires master password reprompt and cannot be auto-filled in the browser."
+  },
+  "asksAgainSaid": {
+    "message": "此登录信息需要主密码，无法在浏览器中填充。请改从 NativeWarden 应用中复制。",
+    "description": "Shown when the user clicks a login that requires master password reprompt."
+  },
+  "notAPage": {
+    "message": "此页面没有可填充的内容。NativeWarden 只能在网页上使用。",
+    "description": "Shown on internal browser pages or local files."
+  },
+  "nothingToFill": {
+    "message": "此页面未找到登录字段。",
+    "description": "Shown when the user picks a login but the page has no matching input fields."
+  },
+  "gone": {
+    "message": "页面在填充登录信息前已发生变化，请重试。",
+    "description": "Shown when the page navigates or changes between listing logins and filling one."
+  },
+  "notSetUp": {
+    "message": "未找到 NativeWarden。请打开 NativeWarden 应用，并在设置中启用浏览器扩展集成。如果已启用且刚安装此浏览器，请等待最多一分钟后重试。",
+    "description": "Shown when native messaging is not configured for this browser or the app is not installed."
+  },
+  "notRunning": {
+    "message": "NativeWarden 未运行。",
+    "description": "Shown when the NativeWarden desktop app needs to be launched first."
+  },
+  "off": {
+    "message": "NativeWarden 设置中已关闭浏览器扩展集成。",
+    "description": "Shown when the app responds that browser integration is disabled."
+  },
+  "loggedOut": {
+    "message": "你尚未登录 NativeWarden。",
+    "description": "Shown when no account is logged in to the NativeWarden app."
+  },
+  "locked": {
+    "message": "NativeWarden 已锁定。",
+    "description": "Shown when the vault needs to be unlocked in the NativeWarden app."
+  },
+  "open": {
+    "message": "打开 NativeWarden",
+    "description": "Button that launches or brings the NativeWarden desktop app to the front."
+  },
+  "noApp": {
+    "message": "无法自动打开 NativeWarden，请手动打开应用。",
+    "description": "Shown when launching or focusing the NativeWarden app fails."
+  },
+  "updateApp": {
+    "message": "此扩展比此电脑上的 NativeWarden 应用更新，请更新应用。",
+    "description": "Shown when the desktop app does not support the extension's protocol version."
+  },
+  "updateExtension": {
+    "message": "此电脑上的 NativeWarden 应用比此扩展更新，请更新扩展。",
+    "description": "Shown when the extension does not support the desktop app's protocol version."
+  },
+  "updateEither": {
+    "message": "此扩展与 NativeWarden 应用不兼容，请将两者都更新。",
+    "description": "Shown when the extension and app versions are incompatible and it's unclear which one is out of date."
+  },
+  "search": {
+    "message": "搜索全部登录信息",
+    "description": "Label for the search input that searches across the entire vault."
+  },
+  "found": {
+    "message": "“$SEARCH$”的搜索结果",
+    "description": "Heading above the list of logins matching a search query.",
+    "placeholders": {
+      "search": {
+        "content": "$1",
+        "example": "mail"
+      }
+    }
+  },
+  "noneFound": {
+    "message": "没有与“$SEARCH$”匹配的登录信息。",
+    "description": "Shown when a vault search returns no matching logins.",
+    "placeholders": {
+      "search": {
+        "content": "$1",
+        "example": "mail"
+      }
+    }
+  },
+  "elsewhereTitle": {
+    "message": "未为 $SITE$ 保存",
+    "description": "Title of the confirmation dialog shown before filling a login on a site it isn't saved for.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "elsewhereSaid": {
+    "message": "“$NAME$”是为其他站点保存的。仅当你确定它属于 $SITE$ 时，才在此填充。",
+    "description": "Body of the confirmation dialog shown before filling a login on a site it isn't saved for.",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "My bank"
+      },
+      "site": {
+        "content": "$2",
+        "example": "example.com"
+      }
+    }
+  },
+  "elsewhereBack": {
+    "message": "返回",
+    "description": "Button that cancels filling the login and returns to the list."
+  },
+  "elsewhereFill": {
+    "message": "在此填充",
+    "description": "Button that confirms filling a login on a site it isn't saved for."
+  },
+  "options": {
+    "message": "NativeWarden",
+    "description": "Title of the extension's options page."
+  },
+  "shortcutTitle": {
+    "message": "键盘快捷键",
+    "description": "Section heading for the extension's keyboard shortcut."
+  },
+  "shortcutSet": {
+    "message": "按 $KEYS$ 在当前页面打开 NativeWarden。",
+    "description": "Shows the currently assigned keyboard shortcut for opening the extension.",
+    "placeholders": {
+      "keys": {
+        "content": "$1",
+        "example": "Ctrl+Shift+L"
+      }
+    }
+  },
+  "shortcutNone": {
+    "message": "未设置键盘快捷键。默认快捷键可能已被浏览器或其他扩展占用。",
+    "description": "Shown when no keyboard shortcut is assigned to the extension."
+  },
+  "shortcutChange": {
+    "message": "更改快捷键…",
+    "description": "Button that opens the browser's extension keyboard shortcuts page."
+  },
+  "shortcutHow": {
+    "message": "扩展快捷键由浏览器管理。请打开浏览器的扩展页面，查找“键盘快捷键”。",
+    "description": "Fallback instructions shown when the browser's shortcuts page could not be opened automatically."
+  },
+  "fillingIn": {
+    "message": "正在填充“$NAME$”…",
+    "description": "Brief status heading shown while auto-filling a single matching login immediately.",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "My bank"
+      }
+    }
+  },
+  "atOnceTitle": {
+    "message": "自动填充",
+    "description": "Section heading for the auto-fill behavior setting."
+  },
+  "atOnceOn": {
+    "message": "已开启“立即自动填充唯一匹配项”。在同一页面再次打开扩展，即可选择其他登录信息或搜索保险库。",
+    "description": "Shown when auto-filling a single matching login immediately is enabled in the app."
+  },
+  "atOnceOff": {
+    "message": "填充前始终显示登录信息列表，即使只有一个匹配项。",
+    "description": "Shown when auto-filling a single matching login immediately is disabled in the app."
+  },
+  "atOnceUnknown": {
+    "message": "解锁 NativeWarden 以查看当前的自动填充设置。",
+    "description": "Shown when the extension cannot read the auto-fill setting from the desktop app."
+  },
+  "atOnceWhere": {
+    "message": "你可以在 NativeWarden 应用的设置中更改此项。",
+    "description": "Explains where to change the auto-fill behavior."
+  },
+  "fieldTitle": {
+    "message": "页面内按钮",
+    "description": "Section heading for showing a NativeWarden button inside login fields."
+  },
+  "fieldLabel": {
+    "message": "在登录字段中显示 NativeWarden 按钮",
+    "description": "Checkbox label for toggling the in-page NativeWarden button."
+  },
+  "fieldWhat": {
+    "message": "在空的用户名和密码字段获得焦点时，在字段内显示一个小按钮。点击它会打开扩展弹窗，你始终从列表中选择登录信息；页面内不会自动填充任何内容。启用此功能需要访问网页的权限，浏览器会请你批准。扩展只检查获得焦点的字段，绝不分享所见内容，在你选择登录信息之前也绝不填充任何内容。",
+    "description": "Explanation under the in-page button checkbox describing how it works and why it needs site access."
+  },
+  "fieldRefused": {
+    "message": "未授予站点访问权限，因此页面内按钮已关闭。",
+    "description": "Shown when the user declines the browser's site access permission prompt for the in-page button."
+  },
+  "fieldCannot": {
+    "message": "你的浏览器不支持从页面内打开扩展弹窗，因此此选项不可用。需要 Chrome 或 Edge 127+，或 Firefox 149+。",
+    "description": "Shown instead of the setting when the browser version is too old to support opening the popup from a page."
+  },
+  "fieldSomePages": {
+    "message": "此扩展只能访问部分站点，因此按钮只会在这些页面上出现。你可以在浏览器的扩展设置中调整站点访问权限。",
+    "description": "Shown when the in-page button is enabled but site access has been restricted or revoked in browser settings."
+  },
+  "saveTitle": {
+    "message": "保存登录信息",
+    "description": "Section heading for offering to save newly typed logins."
+  },
+  "saveLabel": {
+    "message": "提示保存你输入的登录信息",
+    "description": "Checkbox label for toggling save-login detection."
+  },
+  "saveWhat": {
+    "message": "当你使用新的登录信息或更改后的密码登录时，登录成功后 NativeWarden 应用会在页面旁的小面板中提示保存。未经你确认不会保存任何内容。启用此功能需要访问网页的权限，浏览器会请你批准。当你提交带密码的表单时，扩展只会将表单的值发送给此电脑上的 NativeWarden 应用。",
+    "description": "Explanation under the save logins checkbox describing how it works and what data is read."
+  },
+  "saveRefused": {
+    "message": "未授予站点访问权限，因此保存提示已关闭。",
+    "description": "Shown when the user declines the browser's site access permission prompt for saving logins."
+  },
+  "saveCannot": {
+    "message": "你的浏览器不支持注册动态内容脚本，因此保存提示不可用。",
+    "description": "Shown instead of the setting when the browser is too old to support dynamic content script registration."
+  },
+  "saveSomePages": {
+    "message": "此扩展只能访问部分站点，因此保存提示只会在这些页面上出现。你可以在浏览器的扩展设置中调整站点访问权限。",
+    "description": "Shown when save prompts are enabled but site access has been restricted or revoked in browser settings."
+  },
+  "passkeysFor": {
+    "message": "使用通行密钥登录 $SITE$",
+    "description": "Heading above the list of passkeys NativeWarden has for the current site, shown when the site asks to sign in with a passkey.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "passkeySaveFor": {
+    "message": "为 $SITE$ 保存通行密钥",
+    "description": "Heading above the list of logins a new passkey could be saved in, shown when the current site asks to create a passkey.",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "passkeyNew": {
+    "message": "新建登录信息",
+    "description": "First choice in the list of places to save a new passkey: a login created for it."
+  },
+  "passkeyNewWhat": {
+    "message": "将通行密钥保存在其专属的登录信息中",
+    "description": "Secondary text under the choice to save a new passkey in a new login."
+  },
+  "passkeySaving": {
+    "message": "正在保存通行密钥…",
+    "description": "Brief status heading shown while NativeWarden creates a passkey and saves it."
+  },
+  "passkeyAsksAgain": {
+    "message": "此登录信息需要主密码，因此其通行密钥无法在浏览器中使用。",
+    "description": "Shown when the user picks a login that requires master password reprompt for a passkey."
+  },
+  "passkeyLeave": {
+    "message": "使用其他通行密钥或安全密钥",
+    "description": "Button that closes the popup and lets the browser handle the site's passkey request itself, with the device's own passkeys or a security key."
+  },
+  "passkeyTitle": {
+    "message": "通行密钥",
+    "description": "Section heading for using passkeys kept in NativeWarden."
+  },
+  "passkeyLabel": {
+    "message": "使用保存在 NativeWarden 中的通行密钥",
+    "description": "Checkbox label for toggling passkeys."
+  },
+  "passkeyWhat": {
+    "message": "当网站要求使用通行密钥登录或创建通行密钥时，NativeWarden 会在此打开，显示它为该网站保存的通行密钥，或询问新通行密钥的保存位置。未经你选择，不会签署或保存任何内容。如果 NativeWarden 没有该网站的通行密钥，或你将其关闭，浏览器自身的通行密钥和安全密钥将照常工作。启用此功能需要访问网页的权限，浏览器会请你批准。扩展只会将网站的通行密钥请求传递给此电脑上的 NativeWarden 应用，通行密钥的密钥绝不离开应用。",
+    "description": "Explanation under the passkeys checkbox describing how it works and what data is read."
+  },
+  "passkeyRefused": {
+    "message": "未授予站点访问权限，因此 NativeWarden 中的通行密钥已关闭。",
+    "description": "Shown when the user declines the browser's site access permission prompt for passkeys."
+  },
+  "passkeyCannot": {
+    "message": "你的浏览器不支持从页面内打开扩展弹窗，因此无法使用 NativeWarden 中的通行密钥。需要 Chrome 或 Edge 127+，或 Firefox 149+。",
+    "description": "Shown instead of the setting when the browser version is too old to support passkeys from the extension."
+  },
+  "passkeySomePages": {
+    "message": "此扩展只能访问部分站点，因此 NativeWarden 中的通行密钥只会在这些页面上提供。你可以在浏览器的扩展设置中调整站点访问权限。",
+    "description": "Shown when passkeys are enabled but site access has been restricted or revoked in browser settings."
+  }
+}
