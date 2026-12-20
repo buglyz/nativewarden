@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Windows and Browser extension:** Simplified Chinese localization. The interface follows your system or browser language when it is Simplified Chinese.
 - **macOS and Windows:** Type a login into another app without a keyboard shortcut: select it and choose **Type into Another App** (on Windows, click the keyboard button above the login). NativeWarden goes back to the app you were using and opens the panel with the login's fields beside it.
 
 ### Changed
