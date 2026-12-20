@@ -1490,6 +1490,8 @@ async fn a_login_is_remembered_for_the_window_it_was_chosen_for() {
     core.login(request(&account)).await.unwrap();
     let app = App::new(core.clone(), tokio::runtime::Handle::current(), || {});
     app.set_setting(Setting::Autotype, 1);
+    // Auto-Type is already on by default on Windows, where its shortcut is not.
+    app.set_setting(Setting::AutotypeByShortcut, 1);
     let window = |title: &str| TypeTarget {
         title: title.to_owned(),
         program: Some(r"C:\Tools\tool.exe".into()),

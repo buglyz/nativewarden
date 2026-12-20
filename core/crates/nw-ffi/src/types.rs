@@ -222,8 +222,8 @@ pub enum NwSetting {
     /// Lock the vault on sleep, screen lock, or user switch reported via `nw_app_note_away`
     /// (0 or 1).
     LockWhenAway = 13,
-    /// Enable global shortcut auto-type into other application windows (0 or 1). See
-    /// `nw_app_type_into` and `nw_app_typing_shortcut`.
+    /// Enable Auto-Type into other application windows (0 or 1). See `nw_app_type_selected`
+    /// and `nw_app_type_into`. On by default on Windows.
     Autotype = 14,
     /// Enable browser extension integration and native messaging registration (0 or 1). See
     /// `browser/README.md`.
@@ -234,6 +234,10 @@ pub enum NwSetting {
     /// Check for new versions in the background (0 or 1). Only builds that update themselves
     /// show and use it; readable before the vault is unlocked. See `nw_update_list_read`.
     UpdateChecks = 17,
+    /// Start Auto-Type with the global shortcut `nw_app_typing_shortcut` while
+    /// `NW_SETTING_AUTOTYPE` is on (0 or 1). Turning Auto-Type on turns this on too; listen for
+    /// the shortcut while `nw_app_uses_typing_shortcut`. Readable before the vault is unlocked.
+    AutotypeByShortcut = 18,
 }
 
 /// Action to perform with an offered TOTP verification code. See `nw_app_take_code`.
@@ -286,6 +290,9 @@ pub enum NwTypingStage {
     Fields = 4,
     /// Target window cannot receive simulated keystrokes.
     Unreachable = 5,
+    /// A login chosen in the app waits for the window to type it into (`nw_app_type_selected`,
+    /// `nw_app_typing_target`).
+    Target = 6,
 }
 
 /// Security caution explaining why auto-type requires manual login selection. See
@@ -405,6 +412,8 @@ pub enum NwWanted {
     Trash = 7,
     /// Permanently delete the item.
     Delete = 8,
+    /// Type the login into another app (`nw_app_type_selected`).
+    TypeIntoApp = 9,
 }
 
 /// A picture of the area of the screen that the user selected, for `nw_app_draft_scan_totp`.
@@ -750,6 +759,10 @@ pub enum NwCommand {
     /// Clear the current item selection (`nw_app_select(app, NULL)`). Enabled when an item is
     /// selected and the editor is closed (typically bound to Escape).
     Deselect = 26,
+    /// Type the selected login into the window the person goes to next: call `nw_app_ready_for`
+    /// with `NW_WANTED_TYPE_INTO_APP`, then `nw_app_type_selected`. Offered for a login Auto-Type
+    /// can type while `NW_SETTING_AUTOTYPE` is on.
+    TypeIntoApp = 27,
 }
 
 /// Formatting kind for a detail field's string value.

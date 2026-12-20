@@ -44,6 +44,7 @@ pub(crate) fn command_of(command: u32) -> Option<Command> {
         (NwCommand::SetUpSsh, Command::SetUpSsh),
         (NwCommand::ChangeSettings, Command::ChangeSettings),
         (NwCommand::Deselect, Command::Deselect),
+        (NwCommand::TypeIntoApp, Command::TypeIntoApp),
     ]
     .into_iter()
     .find_map(|(number, named)| (number as u32 == command).then_some(named))
@@ -123,6 +124,7 @@ pub(crate) fn setting_of(setting: u32) -> Option<Setting> {
         (NwSetting::Browser, Setting::Browser),
         (NwSetting::BrowserFillsAtOnce, Setting::BrowserFillsAtOnce),
         (NwSetting::UpdateChecks, Setting::UpdateChecks),
+        (NwSetting::AutotypeByShortcut, Setting::AutotypeByShortcut),
     ]
     .into_iter()
     .find_map(|(number, named)| (number as u32 == setting).then_some(named))

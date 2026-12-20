@@ -582,6 +582,7 @@ fn wanted_of(wanted: u32, index: usize) -> Option<Wanted> {
         wanted if wanted == NwWanted::Editor as u32 => Wanted::Editor,
         wanted if wanted == NwWanted::Trash as u32 => Wanted::Trash,
         wanted if wanted == NwWanted::Delete as u32 => Wanted::Delete,
+        wanted if wanted == NwWanted::TypeIntoApp as u32 => Wanted::TypeIntoApp,
         _ => return None,
     })
 }
@@ -590,8 +591,8 @@ fn wanted_of(wanted: u32, index: usize) -> Option<Wanted> {
 /// `index` is the field, password-history, or attachment index when relevant, and ignored
 /// otherwise.
 ///
-/// Call this before revealing, copying, saving/removing attachments, editing, trashing, or
-/// deleting the selected item. Returns true if the action can run immediately. Returns false if
+/// Call this before revealing, copying, saving/removing attachments, editing, trashing,
+/// deleting, or typing the selected item into another app. Returns true if the action can run immediately. Returns false if
 /// the item requires a master password reprompt; in that case the core sets
 /// `nw_snapshot_password_ask` and remembers the pending action. Once the user confirms their
 /// master password, `nw_app_take_granted` returns the action for the shell to execute.
@@ -642,6 +643,7 @@ pub unsafe extern "C" fn nw_app_take_granted(
             Wanted::Editor => (NwWanted::Editor, 0),
             Wanted::Trash => (NwWanted::Trash, 0),
             Wanted::Delete => (NwWanted::Delete, 0),
+            Wanted::TypeIntoApp => (NwWanted::TypeIntoApp, 0),
         };
         // SAFETY: the caller promises each is null or writable.
         unsafe {

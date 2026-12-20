@@ -872,7 +872,7 @@ mod tests {
             linked_id: Some(101),
         });
         // In the detail view, linked fields expose the referenced field's protocol ID.
-        let detail = detail_of(&item, true, false);
+        let detail = detail_of(&item, true, false, false);
         let shown: Vec<(FieldRole, &str, Option<&str>)> = detail
             .fields
             .iter()
@@ -1260,7 +1260,7 @@ mod tests {
             Change::Set(Property::CardSecurityCode, None)
         ));
         // Detail view uses the same field order as the editor.
-        let shown: Vec<FieldRole> = detail_of(&item, true, false)
+        let shown: Vec<FieldRole> = detail_of(&item, true, false, false)
             .fields
             .iter()
             .map(|f| f.role)

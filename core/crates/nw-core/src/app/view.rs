@@ -323,7 +323,8 @@ pub struct View {
     /// One-time notice to display to the user. Clients show a localized message and clear it
     /// with [`App::dismiss_notice`].
     pub notice: Option<Notice>,
-    /// Active auto-type session triggered by the global shortcut (see [`App::type_into`]).
+    /// Active auto-type session, started by the global shortcut ([`App::type_into`]) or from the
+    /// app ([`App::type_selected`]).
     pub typing: Option<Arc<Typing>>,
     /// Floating authenticator code offer after auto-filling a login whose page had no TOTP
     /// field (see [`OfferedCode`]).

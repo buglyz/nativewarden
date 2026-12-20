@@ -278,6 +278,8 @@ mod tests {
     async fn a_login_that_was_filled_in_without_its_code_has_the_code_offered_until_it_is_used() {
         let (_directory, app, ids, _) = app().await;
         assert_eq!(app.view().code, None);
+        // Auto-Type is on by default on Windows.
+        app.set_setting(Setting::Autotype, 0);
 
         // Logins without a TOTP secret produce no offer; logins with one are offered by name.
         app.core.note_filled(&ids[2], FillWanted::Password);
@@ -289,7 +291,7 @@ mod tests {
             OfferedCode {
                 offer: 1,
                 login: "With a code".into(),
-                // Auto-type is off by default, so typing the code is disabled.
+                // Auto-Type is off, so typing the code is disabled.
                 types: false,
                 // System AutoFill does not report field screen coordinates.
                 near: None,
@@ -406,7 +408,9 @@ mod tests {
         assert!(app.offered_code(2).is_err());
 
         // Starting auto-type replaces the code offer, and a new code offer replaces auto-type.
+        // (Auto-Type is already on by default on Windows, where its shortcut is not.)
         app.set_setting(Setting::Autotype, 1);
+        app.set_setting(Setting::AutotypeByShortcut, 1);
         let request = app.type_into(TypeTarget {
             title: "Some window".into(),
             program: None,

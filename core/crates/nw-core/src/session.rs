@@ -344,13 +344,17 @@ impl Core {
     /// Auto-Type reads as off in a build that cannot type into other apps (see
     /// [`Core::set_types_into_apps`]), whatever the file says.
     pub fn settings(&self) -> Settings {
-        let mut settings = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        let mut settings = self.settings_unmasked();
         settings.autotype &= self.types_into_apps();
         settings
+    }
+
+    /// Returns the settings as loaded or last saved, without [`Core::settings`]'s adjustments.
+    fn settings_unmasked(&self) -> Settings {
+        self.settings
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     /// Declares whether this build of the app may type into other apps: Auto-Type, and typing
@@ -393,6 +397,10 @@ impl Core {
     ///
     /// Signing the file with a key derived from the unlocked vault detects tampering on the
     /// next unlock (see [`Core::settings_were_reset`]).
+    ///
+    /// Turning `autotype` on also turns `autotype_by_shortcut` on, unless `settings` changes
+    /// that too, so whoever turns Auto-Type on, in the app or with `nw settings`, gets its
+    /// shortcut; it can be turned off afterwards on its own.
     pub fn set_settings(&self, settings: Settings) -> Result<()> {
         let key = self.state().unlocked()?.keys.local_key(SETTINGS_KEY)?;
         if settings.autotype && !self.types_into_apps() {
@@ -404,6 +412,15 @@ impl Core {
         settings.generator.check()?;
         let mut settings = settings;
         settings.autotype_shortcut = crate::Shortcut::parse(&settings.autotype_shortcut)?.to_text();
+        // Turning Auto-Type on turns its shortcut on too, unless the same change sets the
+        // shortcut itself; it can be turned off again on its own.
+        let was = self.settings_unmasked();
+        if settings.autotype
+            && !was.autotype
+            && settings.autotype_by_shortcut == was.autotype_by_shortcut
+        {
+            settings.autotype_by_shortcut = true;
+        }
         {
             let mut kept = self
                 .settings_kept

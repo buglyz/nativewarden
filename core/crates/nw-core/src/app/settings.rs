@@ -40,8 +40,11 @@ pub enum Setting {
     /// Show a status icon in the menu bar or system tray so the app remains accessible with no
     /// windows open (`0` or `1`).
     StatusIcon,
-    /// Enable typing logins into other windows via the global keyboard shortcut (`0` or `1`).
+    /// Enable Auto-Type: typing logins into other apps' windows (`0` or `1`).
     Autotype,
+    /// Start Auto-Type with its global keyboard shortcut while [`Setting::Autotype`] is on
+    /// (`0` or `1`). Turning Auto-Type on turns this on too.
+    AutotypeByShortcut,
     /// Enable browser extension integration and native messaging (`0` or `1`).
     Browser,
     /// Auto-fill immediately when exactly one login matches the page (`0` or `1`).
@@ -81,6 +84,7 @@ impl Setting {
             | Setting::GeneratorAvoidAmbiguous
             | Setting::StatusIcon
             | Setting::Autotype
+            | Setting::AutotypeByShortcut
             | Setting::Browser
             | Setting::BrowserFillsAtOnce
             | Setting::UpdateChecks => SettingKind::YesOrNo,
@@ -105,6 +109,7 @@ impl Setting {
             | Setting::GeneratorAvoidAmbiguous
             | Setting::StatusIcon
             | Setting::Autotype
+            | Setting::AutotypeByShortcut
             | Setting::Browser
             | Setting::BrowserFillsAtOnce
             | Setting::UpdateChecks => &[0, 1],
@@ -130,6 +135,7 @@ impl Setting {
             Setting::GeneratorAvoidAmbiguous => u64::from(settings.generator.avoid_ambiguous),
             Setting::StatusIcon => u64::from(settings.status_icon),
             Setting::Autotype => u64::from(settings.autotype),
+            Setting::AutotypeByShortcut => u64::from(settings.autotype_by_shortcut),
             Setting::Browser => u64::from(settings.browser),
             Setting::BrowserFillsAtOnce => u64::from(settings.browser_fills_at_once),
             Setting::UpdateChecks => u64::from(settings.update_checks),
@@ -158,6 +164,7 @@ impl Setting {
             Setting::GeneratorAvoidAmbiguous => settings.generator.avoid_ambiguous = value != 0,
             Setting::StatusIcon => settings.status_icon = value != 0,
             Setting::Autotype => settings.autotype = value != 0,
+            Setting::AutotypeByShortcut => settings.autotype_by_shortcut = value != 0,
             Setting::Browser => settings.browser = value != 0,
             Setting::BrowserFillsAtOnce => settings.browser_fills_at_once = value != 0,
             Setting::UpdateChecks => settings.update_checks = value != 0,
@@ -203,9 +210,18 @@ impl App {
         self.refresh();
     }
 
-    /// Returns the global keyboard shortcut for auto-typing while [`Setting::Autotype`] is enabled.
+    /// Returns the global keyboard shortcut for auto-typing, listened for while
+    /// [`App::uses_typing_shortcut`].
     pub fn typing_shortcut(&self) -> Shortcut {
         Shortcut::parse(&self.core.settings().autotype_shortcut).unwrap_or(Shortcut::USUAL)
+    }
+
+    /// Returns whether the app should listen for [`App::typing_shortcut`] in every app, and for
+    /// the field shortcuts while the typing panel is open: whether both [`Setting::Autotype`]
+    /// and [`Setting::AutotypeByShortcut`] are on.
+    pub fn uses_typing_shortcut(&self) -> bool {
+        let settings = self.core.settings();
+        settings.autotype && settings.autotype_by_shortcut
     }
 
     /// Updates and persists the auto-type keyboard shortcut.

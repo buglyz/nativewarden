@@ -4,7 +4,8 @@
 //! The shell owns platform mechanics: global hotkey registration, frontmost window detection, a
 //! non-activating floating field picker, and simulated keyboard input. The core owns matching
 //! rules, login selection, master password reprompts, and the ordered list of typable fields.
-//! See `nw_app_type_into`.
+//! A session starts from the global shortcut (`nw_app_type_into`) or from the login selected in
+//! the app (`nw_app_type_selected`).
 
 use std::{
     ffi::{CString, c_char},
@@ -42,8 +43,8 @@ pub const NW_SHORTCUT_SHIFT: u32 = 1 << 10;
 /// Modifier bit for Windows (Command on macOS) in encoded shortcut bitfields.
 pub const NW_SHORTCUT_META: u32 = 1 << 11;
 
-/// Returns the global auto-type keyboard shortcut to listen for while `NW_SETTING_AUTOTYPE` is
-/// enabled.
+/// Returns the global auto-type keyboard shortcut, to listen for while
+/// `nw_app_uses_typing_shortcut` (and to show in Settings either way).
 ///
 /// Encoded as a bitfield: the lowest 8 bits contain the ASCII code of an uppercase letter or
 /// digit, and the upper bits combine `NW_SHORTCUT_CONTROL`, `NW_SHORTCUT_ALT`,
@@ -60,6 +61,21 @@ pub unsafe extern "C" fn nw_app_typing_shortcut(app: *const NwApp) -> u32 {
             return 0;
         };
         number_of(app.typing_shortcut())
+    })
+}
+
+/// Returns whether to listen for the global auto-type shortcut (`nw_app_typing_shortcut`) in
+/// every app: true while both `NW_SETTING_AUTOTYPE` and `NW_SETTING_AUTOTYPE_BY_SHORTCUT` are on.
+/// Returns false if `app` is null.
+///
+/// # Safety
+///
+/// `app` must be null or valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nw_app_uses_typing_shortcut(app: *const NwApp) -> bool {
+    guard(false, || {
+        // SAFETY: the caller promises `app` is null or valid.
+        unsafe { app_of(app) }.is_some_and(|app| app.uses_typing_shortcut())
     })
 }
 
@@ -104,9 +120,10 @@ pub unsafe extern "C" fn nw_app_set_typing_shortcut(app: *const NwApp, shortcut:
     });
 }
 
-/// Starts an auto-type session for the frontmost external application window and returns its
-/// request ID, or 0 if auto-type is disabled (`NW_SETTING_AUTOTYPE`), no account is logged in, or
-/// pressing the shortcut again toggles off an active session for the same window.
+/// Starts an auto-type session for the frontmost external application window when the global
+/// shortcut is pressed and returns its request ID, or 0 if the shortcut is not in use
+/// (`nw_app_uses_typing_shortcut`), no account is logged in, or pressing the shortcut again
+/// toggles off an active session for the same window.
 ///
 /// `title` is the target window's title (on platforms like macOS where window titles omit the
 /// app name, append the application name). `program` is the executable path or name if known, or
@@ -132,16 +149,71 @@ pub unsafe extern "C" fn nw_app_type_into(
         let Some(app) = (unsafe { app_of(app) }) else {
             return 0;
         };
-        app.type_into(TypeTarget {
-            // SAFETY: the caller promises null or NUL-terminated strings.
-            title: unsafe { str_from(title) }.unwrap_or_default().to_owned(),
-            // SAFETY: as above.
-            program: unsafe { str_from(program) }
-                .filter(|program| !program.is_empty())
-                .map(str::to_owned),
-            reachable,
-        })
+        // SAFETY: the caller promises null or NUL-terminated strings.
+        app.type_into(unsafe { target_of(title, program, reachable) })
     })
+}
+
+/// Starts typing the selected login into another app (`NW_COMMAND_TYPE_INTO_APP`) and returns
+/// the request ID, or 0 if the command is not available (the reason is in the snapshot's
+/// problem). Call `nw_app_ready_for` with `NW_WANTED_TYPE_INTO_APP` first: a login that requires
+/// master password reprompt is refused until it has been given.
+///
+/// The session waits at `NW_TYPING_STAGE_TARGET`. Step aside, so the app the person was using
+/// comes back to the front, and report the first other application window that does with
+/// `nw_app_typing_target`. Starting a new session replaces any prior session; one left waiting
+/// ends after the usual idle timeout.
+///
+/// # Safety
+///
+/// `app` must be null or valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nw_app_type_selected(app: *const NwApp) -> u64 {
+    guard(0, || {
+        // SAFETY: the caller promises `app` is null or valid.
+        unsafe { app_of(app) }.map_or(0, |app| app.type_selected())
+    })
+}
+
+/// Reports the window the person went to while `request` waits at `NW_TYPING_STAGE_TARGET`,
+/// described as for `nw_app_type_into`. The session moves on to `NW_TYPING_STAGE_FIELDS` for that
+/// window, or `NW_TYPING_STAGE_UNREACHABLE` if `reachable` is false. Does nothing for any other
+/// request or stage. Do not call this for NativeWarden's own windows.
+///
+/// # Safety
+///
+/// `app` must be null or valid; `title` and `program` must be null or NUL-terminated UTF-8
+/// strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nw_app_typing_target(
+    app: *const NwApp,
+    request: u64,
+    title: *const c_char,
+    program: *const c_char,
+    reachable: bool,
+) {
+    with_app(app, |app| {
+        // SAFETY: the caller promises null or NUL-terminated strings.
+        let target = unsafe { target_of(title, program, reachable) };
+        app.typing_target(request, target);
+    });
+}
+
+/// Describes a window from its title, program, and reachability as passed across the C ABI.
+///
+/// # Safety
+///
+/// `title` and `program` must be null or NUL-terminated UTF-8 strings.
+unsafe fn target_of(title: *const c_char, program: *const c_char, reachable: bool) -> TypeTarget {
+    TypeTarget {
+        // SAFETY: the caller promises null or NUL-terminated strings.
+        title: unsafe { str_from(title) }.unwrap_or_default().to_owned(),
+        // SAFETY: as above.
+        program: unsafe { str_from(program) }
+            .filter(|program| !program.is_empty())
+            .map(str::to_owned),
+        reachable,
+    }
 }
 
 /// Searches all vault logins (by name, username, or URI) during `NW_TYPING_STAGE_CHOOSE`.
@@ -190,8 +262,9 @@ pub unsafe extern "C" fn nw_app_typing_choose(
 /// modifiers combined with digits `1`–`9`.
 ///
 /// Shells register these shortcuts while the non-activating field panel is visible so users can
-/// trigger fields from the keyboard without stealing focus. Returns 0 for indices >= 9 or if a
-/// digit conflicts with the main auto-type shortcut. Pressing the main auto-type shortcut again
+/// trigger fields from the keyboard without stealing focus. Returns 0 for indices >= 9, if a
+/// digit conflicts with the main auto-type shortcut, or if the shortcut is not in use
+/// (`nw_app_uses_typing_shortcut`). Pressing the main auto-type shortcut again
 /// in the same window dismisses the panel (`nw_app_type_into` returns 0).
 ///
 /// # Safety
@@ -262,6 +335,8 @@ pub unsafe extern "C" fn nw_app_take_typing(
 
 /// Returns the current stage of an active auto-type session, or `NW_TYPING_STAGE_NONE`.
 ///
+/// - `NW_TYPING_STAGE_TARGET`: A login chosen in the app (`nw_snapshot_typing_login`) waits for
+///   the window to type it into; report it via `nw_app_typing_target`.
 /// - `NW_TYPING_STAGE_UNLOCK`: Vault is locked; show the unlock UI and note that auto-type is
 ///   waiting.
 /// - `NW_TYPING_STAGE_CHOOSE`: Present candidate logins (`nw_snapshot_typing_login_count`) with
@@ -287,6 +362,7 @@ pub unsafe extern "C" fn nw_snapshot_typing_stage(snapshot: *const NwSnapshot) -
         read(snapshot, NwTypingStage::None, |snapshot| {
             match snapshot.view.typing.as_ref().map(|typing| typing.stage) {
                 None => NwTypingStage::None,
+                Some(TypingStage::Target) => NwTypingStage::Target,
                 Some(TypingStage::Unlock) => NwTypingStage::Unlock,
                 Some(TypingStage::Choose) => NwTypingStage::Choose,
                 Some(TypingStage::Password) => NwTypingStage::Password,
@@ -468,8 +544,8 @@ pub unsafe extern "C" fn nw_snapshot_typing_login_username(
     }
 }
 
-/// Returns the name of the selected login during `NW_TYPING_STAGE_PASSWORD` or
-/// `NW_TYPING_STAGE_FIELDS`, or null at other stages.
+/// Returns the name of the selected login during `NW_TYPING_STAGE_TARGET`,
+/// `NW_TYPING_STAGE_PASSWORD`, or `NW_TYPING_STAGE_FIELDS`, or null at other stages.
 ///
 /// # Safety
 ///

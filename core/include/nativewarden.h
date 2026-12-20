@@ -73,6 +73,10 @@ typedef enum NwWanted {
    * Permanently delete the item.
    */
   NW_WANTED_DELETE = 8,
+  /**
+   * Type the login into another app (`nw_app_type_selected`).
+   */
+  NW_WANTED_TYPE_INTO_APP = 9,
 } NwWanted;
 
 /**
@@ -945,6 +949,11 @@ typedef enum NwTypingStage {
    * Target window cannot receive simulated keystrokes.
    */
   NW_TYPING_STAGE_UNREACHABLE = 5,
+  /**
+   * A login chosen in the app waits for the window to type it into (`nw_app_type_selected`,
+   * `nw_app_typing_target`).
+   */
+  NW_TYPING_STAGE_TARGET = 6,
 } NwTypingStage;
 
 /**
@@ -1051,8 +1060,8 @@ typedef enum NwSetting {
    */
   NW_SETTING_LOCK_WHEN_AWAY = 13,
   /**
-   * Enable global shortcut auto-type into other application windows (0 or 1). See
-   * `nw_app_type_into` and `nw_app_typing_shortcut`.
+   * Enable Auto-Type into other application windows (0 or 1). See `nw_app_type_selected`
+   * and `nw_app_type_into`. On by default on Windows.
    */
   NW_SETTING_AUTOTYPE = 14,
   /**
@@ -1070,6 +1079,12 @@ typedef enum NwSetting {
    * show and use it; readable before the vault is unlocked. See `nw_update_list_read`.
    */
   NW_SETTING_UPDATE_CHECKS = 17,
+  /**
+   * Start Auto-Type with the global shortcut `nw_app_typing_shortcut` while
+   * `NW_SETTING_AUTOTYPE` is on (0 or 1). Turning Auto-Type on turns this on too; listen for
+   * the shortcut while `nw_app_uses_typing_shortcut`. Readable before the vault is unlocked.
+   */
+  NW_SETTING_AUTOTYPE_BY_SHORTCUT = 18,
 } NwSetting;
 
 /**
@@ -1228,6 +1243,12 @@ typedef enum NwCommand {
    * selected and the editor is closed (typically bound to Escape).
    */
   NW_COMMAND_DESELECT = 26,
+  /**
+   * Type the selected login into the window the person goes to next: call `nw_app_ready_for`
+   * with `NW_WANTED_TYPE_INTO_APP`, then `nw_app_type_selected`. Offered for a login Auto-Type
+   * can type while `NW_SETTING_AUTOTYPE` is on.
+   */
+  NW_COMMAND_TYPE_INTO_APP = 27,
 } NwCommand;
 
 /**
@@ -1918,8 +1939,8 @@ void nw_app_set_setting(const struct NwApp *app, uint32_t setting, uint64_t valu
  * `index` is the field, password-history, or attachment index when relevant, and ignored
  * otherwise.
  *
- * Call this before revealing, copying, saving/removing attachments, editing, trashing, or
- * deleting the selected item. Returns true if the action can run immediately. Returns false if
+ * Call this before revealing, copying, saving/removing attachments, editing, trashing,
+ * deleting, or typing the selected item into another app. Returns true if the action can run immediately. Returns false if
  * the item requires a master password reprompt; in that case the core sets
  * `nw_snapshot_password_ask` and remembers the pending action. Once the user confirms their
  * master password, `nw_app_take_granted` returns the action for the shell to execute.
@@ -1928,7 +1949,9 @@ void nw_app_set_setting(const struct NwApp *app, uint32_t setting, uint64_t valu
  *
  * `app` must be null or valid.
  */
-bool nw_app_ready_for(const struct NwApp *app, uint32_t wanted, size_t index);
+bool nw_app_ready_for(const struct NwApp *app,
+                      uint32_t wanted,
+                      size_t index);
 
 /**
  * Consumes and returns a previously deferred `NwWanted` action once its master password
@@ -5110,8 +5133,8 @@ void nw_app_attend_save(const struct NwApp *app, uint64_t offer);
 void nw_app_dismiss_save(const struct NwApp *app);
 
 /**
- * Returns the global auto-type keyboard shortcut to listen for while `NW_SETTING_AUTOTYPE` is
- * enabled.
+ * Returns the global auto-type keyboard shortcut, to listen for while
+ * `nw_app_uses_typing_shortcut` (and to show in Settings either way).
  *
  * Encoded as a bitfield: the lowest 8 bits contain the ASCII code of an uppercase letter or
  * digit, and the upper bits combine `NW_SHORTCUT_CONTROL`, `NW_SHORTCUT_ALT`,
@@ -5122,6 +5145,17 @@ void nw_app_dismiss_save(const struct NwApp *app);
  * `app` must be null or valid.
  */
 uint32_t nw_app_typing_shortcut(const struct NwApp *app);
+
+/**
+ * Returns whether to listen for the global auto-type shortcut (`nw_app_typing_shortcut`) in
+ * every app: true while both `NW_SETTING_AUTOTYPE` and `NW_SETTING_AUTOTYPE_BY_SHORTCUT` are on.
+ * Returns false if `app` is null.
+ *
+ * # Safety
+ *
+ * `app` must be null or valid.
+ */
+bool nw_app_uses_typing_shortcut(const struct NwApp *app);
 
 /**
  * Persists a new global auto-type shortcut (while the vault is unlocked), encoded in the same
@@ -5139,9 +5173,10 @@ uint32_t nw_app_typing_shortcut(const struct NwApp *app);
 void nw_app_set_typing_shortcut(const struct NwApp *app, uint32_t shortcut);
 
 /**
- * Starts an auto-type session for the frontmost external application window and returns its
- * request ID, or 0 if auto-type is disabled (`NW_SETTING_AUTOTYPE`), no account is logged in, or
- * pressing the shortcut again toggles off an active session for the same window.
+ * Starts an auto-type session for the frontmost external application window when the global
+ * shortcut is pressed and returns its request ID, or 0 if the shortcut is not in use
+ * (`nw_app_uses_typing_shortcut`), no account is logged in, or pressing the shortcut again
+ * toggles off an active session for the same window.
  *
  * `title` is the target window's title (on platforms like macOS where window titles omit the
  * app name, append the application name). `program` is the executable path or name if known, or
@@ -5157,6 +5192,40 @@ void nw_app_set_typing_shortcut(const struct NwApp *app, uint32_t shortcut);
  * strings.
  */
 uint64_t nw_app_type_into(const struct NwApp *app,
+                          const char *title,
+                          const char *program,
+                          bool reachable);
+
+/**
+ * Starts typing the selected login into another app (`NW_COMMAND_TYPE_INTO_APP`) and returns
+ * the request ID, or 0 if the command is not available (the reason is in the snapshot's
+ * problem). Call `nw_app_ready_for` with `NW_WANTED_TYPE_INTO_APP` first: a login that requires
+ * master password reprompt is refused until it has been given.
+ *
+ * The session waits at `NW_TYPING_STAGE_TARGET`. Step aside, so the app the person was using
+ * comes back to the front, and report the first other application window that does with
+ * `nw_app_typing_target`. Starting a new session replaces any prior session; one left waiting
+ * ends after the usual idle timeout.
+ *
+ * # Safety
+ *
+ * `app` must be null or valid.
+ */
+uint64_t nw_app_type_selected(const struct NwApp *app);
+
+/**
+ * Reports the window the person went to while `request` waits at `NW_TYPING_STAGE_TARGET`,
+ * described as for `nw_app_type_into`. The session moves on to `NW_TYPING_STAGE_FIELDS` for that
+ * window, or `NW_TYPING_STAGE_UNREACHABLE` if `reachable` is false. Does nothing for any other
+ * request or stage. Do not call this for NativeWarden's own windows.
+ *
+ * # Safety
+ *
+ * `app` must be null or valid; `title` and `program` must be null or NUL-terminated UTF-8
+ * strings.
+ */
+void nw_app_typing_target(const struct NwApp *app,
+                          uint64_t request,
                           const char *title,
                           const char *program,
                           bool reachable);
@@ -5195,8 +5264,9 @@ void nw_app_typing_choose(const struct NwApp *app, const char *item_id, const ch
  * modifiers combined with digits `1`–`9`.
  *
  * Shells register these shortcuts while the non-activating field panel is visible so users can
- * trigger fields from the keyboard without stealing focus. Returns 0 for indices >= 9 or if a
- * digit conflicts with the main auto-type shortcut. Pressing the main auto-type shortcut again
+ * trigger fields from the keyboard without stealing focus. Returns 0 for indices >= 9, if a
+ * digit conflicts with the main auto-type shortcut, or if the shortcut is not in use
+ * (`nw_app_uses_typing_shortcut`). Pressing the main auto-type shortcut again
  * in the same window dismisses the panel (`nw_app_type_into` returns 0).
  *
  * # Safety
@@ -5244,6 +5314,8 @@ char *nw_app_take_typing(const struct NwApp *app, uint64_t request, size_t field
 /**
  * Returns the current stage of an active auto-type session, or `NW_TYPING_STAGE_NONE`.
  *
+ * - `NW_TYPING_STAGE_TARGET`: A login chosen in the app (`nw_snapshot_typing_login`) waits for
+ *   the window to type it into; report it via `nw_app_typing_target`.
  * - `NW_TYPING_STAGE_UNLOCK`: Vault is locked; show the unlock UI and note that auto-type is
  *   waiting.
  * - `NW_TYPING_STAGE_CHOOSE`: Present candidate logins (`nw_snapshot_typing_login_count`) with
@@ -5345,8 +5417,8 @@ const char *nw_snapshot_typing_login_name(const struct NwSnapshot *snapshot, siz
 const char *nw_snapshot_typing_login_username(const struct NwSnapshot *snapshot, size_t index);
 
 /**
- * Returns the name of the selected login during `NW_TYPING_STAGE_PASSWORD` or
- * `NW_TYPING_STAGE_FIELDS`, or null at other stages.
+ * Returns the name of the selected login during `NW_TYPING_STAGE_TARGET`,
+ * `NW_TYPING_STAGE_PASSWORD`, or `NW_TYPING_STAGE_FIELDS`, or null at other stages.
  *
  * # Safety
  *

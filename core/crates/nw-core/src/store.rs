@@ -62,8 +62,12 @@ pub(crate) struct DeviceUnlock {
 /// The file is plaintext JSON authenticated with a MAC derived from the unlocked vault's user
 /// key (see [`check_settings`]). Settings must be modified through the unlocked core; manual
 /// edits invalidate the signature and are detected on the next unlock.
+///
+/// Fields missing from the JSON take their defaults, except as described for
+/// `autotype_by_shortcut`. The derived (de)serializers are inherent functions here
+/// (`remote = "Self"`) that the trait implementations below wrap.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, remote = "Self")]
 pub struct Settings {
     /// Idle timeout in seconds before locking the vault. `0` disables idle auto-lock.
     pub lock_timeout_secs: u64,
@@ -86,8 +90,16 @@ pub struct Settings {
     pub generator: crate::generator::PasswordOptions,
     /// Keep a menu bar / system tray icon visible while the app has no open windows.
     pub status_icon: bool,
-    /// Enable global keyboard shortcut auto-type into other desktop apps; see [`crate::autotype`].
+    /// Enable Auto-Type: typing a login's fields into another desktop app's window; see
+    /// [`crate::autotype`]. On by default on Windows, where typing into other apps needs no
+    /// permission; off elsewhere.
     pub autotype: bool,
+    /// Start Auto-Type with the global keyboard shortcut `autotype_shortcut` while `autotype` is
+    /// on. Off by default, so no key combination is taken from other apps until asked for, and
+    /// turned on whenever `autotype` is turned on (see [`crate::Core::set_settings`]). A file
+    /// written before this setting existed has `autotype` but not this, and then it follows
+    /// `autotype`, so a shortcut in use stays in use.
+    pub autotype_by_shortcut: bool,
     /// Global auto-type shortcut string (e.g., `ctrl+alt+b`); see [`crate::Shortcut`].
     pub autotype_shortcut: String,
     /// Enable browser extension integration (install native messaging manifests and answer
@@ -104,10 +116,38 @@ pub struct Settings {
     pub update_checks: bool,
 }
 
+impl Serialize for Settings {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        Settings::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Settings {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        let written = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+        // Settings written before the shortcut had a setting of its own: the shortcut was on
+        // exactly when Auto-Type was.
+        let shortcut_follows =
+            written.contains_key("autotype") && !written.contains_key("autotype_by_shortcut");
+        let mut settings = Settings::deserialize(serde_json::Value::Object(written))
+            .map_err(serde::de::Error::custom)?;
+        if shortcut_follows {
+            settings.autotype_by_shortcut = settings.autotype;
+        }
+        Ok(settings)
+    }
+}
+
 impl Settings {
     /// Reads the subset of settings safe to consult before the vault is unlocked (`status_icon`,
-    /// `ssh_agent`, `autotype`, `autotype_shortcut`, `browser`, and `update_checks`) without
-    /// verifying the file's signature. All other fields return defaults.
+    /// `ssh_agent`, `autotype`, `autotype_by_shortcut`, `autotype_shortcut`, `browser`, and
+    /// `update_checks`) without verifying the file's signature. All other fields return
+    /// defaults.
     ///
     /// Use `Core::settings` once unlocked to read the verified full settings or modify them.
     pub fn read(paths: &Paths) -> Result<Settings> {
@@ -132,7 +172,8 @@ impl Default for Settings {
             ssh_agent_ask: SshAsk::Always,
             generator: crate::generator::PasswordOptions::default(),
             status_icon: true,
-            autotype: false,
+            autotype: cfg!(windows),
+            autotype_by_shortcut: false,
             autotype_shortcut: crate::Shortcut::USUAL_TEXT.to_owned(),
             browser: false,
             browser_fills_at_once: true,
@@ -308,10 +349,10 @@ const SIGNATURE_KIND: &str = "v1.";
 
 /// Loads the limited set of pre-unlock settings before a verification key is available.
 ///
-/// Only listener/UI startup flags (`status_icon`, `ssh_agent`, `autotype`, `autotype_shortcut`,
-/// and `browser`) and `update_checks` are read unverified—none of them expose vault data while the
-/// vault is locked. Update checks run whether or not the vault is open; editing the file can only
-/// turn them on or off.
+/// Only listener/UI startup flags (`status_icon`, `ssh_agent`, `autotype`,
+/// `autotype_by_shortcut`, `autotype_shortcut`, and `browser`) and `update_checks` are read
+/// unverified—none of them expose vault data while the vault is locked. Update checks run
+/// whether or not the vault is open; editing the file can only turn them on or off.
 /// Security-sensitive settings (auto-lock timeouts, SSH confirmation policy, password generator
 /// defaults) remain at their defaults until verified on unlock. Unreadable files fall back to
 /// defaults here and are flagged on unlock.
@@ -324,6 +365,7 @@ pub(crate) fn load_settings(paths: &Paths) -> Settings {
         status_icon: written.status_icon,
         ssh_agent: written.ssh_agent,
         autotype: written.autotype,
+        autotype_by_shortcut: written.autotype_by_shortcut,
         // Fall back to the default shortcut if the stored value is invalid.
         autotype_shortcut: crate::Shortcut::parse(&written.autotype_shortcut).map_or_else(
             |_| crate::Shortcut::USUAL_TEXT.to_owned(),
@@ -540,6 +582,37 @@ fn storage_error(action: &str, file: &Path, error: std::io::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_auto_type_shortcut_stays_as_it_was_in_settings_from_before_it_had_a_setting() {
+        let read = |json: &str| serde_json::from_str::<Settings>(json).unwrap();
+        // Written before the shortcut had its own setting: it was on exactly when Auto-Type was.
+        let was_on = read(r#"{ "autotype": true, "lock_timeout_secs": 300 }"#);
+        assert!(was_on.autotype && was_on.autotype_by_shortcut);
+        assert_eq!(was_on.lock_timeout_secs, 300);
+        let was_off = read(r#"{ "autotype": false }"#);
+        assert!(!was_off.autotype && !was_off.autotype_by_shortcut);
+        // Written since, each is as written.
+        let apart = read(r#"{ "autotype": true, "autotype_by_shortcut": false }"#);
+        assert!(apart.autotype && !apart.autotype_by_shortcut);
+        // Saying neither leaves both at their defaults.
+        let neither = read(r#"{ "lock_timeout_secs": 300 }"#);
+        assert_eq!(neither.autotype, Settings::default().autotype);
+        assert!(!neither.autotype_by_shortcut);
+        // What is written reads back the same, and every field is written.
+        let written = serde_json::to_value(&apart).unwrap();
+        assert_eq!(written["autotype_by_shortcut"], false);
+        assert_eq!(serde_json::from_value::<Settings>(written).unwrap(), apart);
+        assert!(serde_json::from_str::<Settings>(r#"{ "autotype": 1 }"#).is_err());
+        assert!(serde_json::from_str::<Settings>("[]").is_err());
+    }
+
+    #[test]
+    fn auto_type_is_on_by_default_only_where_it_needs_no_permission_and_its_shortcut_is_not() {
+        let settings = Settings::default();
+        assert_eq!(settings.autotype, cfg!(windows));
+        assert!(!settings.autotype_by_shortcut);
+    }
 
     #[test]
     fn a_timestamp_is_read_back_as_the_moment_it_names() {

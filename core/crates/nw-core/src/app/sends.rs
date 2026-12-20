@@ -116,6 +116,7 @@ pub(super) fn detail_of(send: &SendView) -> Detail {
         collections: Vec::new(),
         needs_password: false,
         password_history: Vec::new(),
+        can_type: false,
     }
 }
 

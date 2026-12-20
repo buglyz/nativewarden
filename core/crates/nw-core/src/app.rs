@@ -1016,7 +1016,8 @@ impl App {
                 shared.len(),
                 screen == Screen::Unlocked,
             );
-            let shows_icons = self.core.settings().website_icons;
+            let settings = self.core.settings();
+            let (shows_icons, types) = (settings.website_icons, settings.autotype);
             let needle = ui.search.trim().to_lowercase();
             let (rows, detail): (Vec<Row>, Option<Detail>) = if scope == Scope::Sends {
                 let rows = shared
@@ -1052,7 +1053,7 @@ impl App {
                     .filter(|item| item.trashed == (scope == Scope::Trash))
                     .map(|item| {
                         let given = ui.verified.as_deref() == Some(item.id.as_str());
-                        detail_of(&item, shows_icons, item.reprompt && !given)
+                        detail_of(&item, shows_icons, item.reprompt && !given, types)
                     });
                 (rows, detail)
             };

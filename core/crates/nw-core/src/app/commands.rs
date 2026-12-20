@@ -74,6 +74,11 @@ pub enum Command {
     /// Clear the current item selection (`App::select(None)`). Available when an item is selected
     /// and the editor is not open (typically bound to Escape when no inner control handles it).
     Deselect = 26,
+    /// Type the selected login into the window the person goes to next ([`App::type_selected`]).
+    /// Offered for a login Auto-Type can type while Auto-Type is on (see [`Detail::can_type`]).
+    ///
+    /// [`Detail::can_type`]: super::Detail::can_type
+    TypeIntoApp = 27,
 }
 
 /// A bitset of [`Command`] values.
@@ -137,6 +142,10 @@ pub(super) fn commands_of(view: &View) -> (Commands, Commands) {
         .with(
             SetUpSsh,
             kept && detail.is_some_and(|detail| detail.kind == ItemKind::SshKey),
+        )
+        .with(
+            TypeIntoApp,
+            kept && detail.is_some_and(|detail| detail.can_type),
         );
 
     // Local read-only actions (like copying fields) do not require network idle state.
@@ -176,6 +185,7 @@ pub(super) fn commands_of(view: &View) -> (Commands, Commands) {
             free && can_change && offers.has(RemoveAttachment),
         )
         .with(SetUpSsh, reads && offers.has(SetUpSsh))
+        .with(TypeIntoApp, reads && offers.has(TypeIntoApp))
         .with(ChangeSettings, unlocked)
         // Deselecting is purely local and does not require idle state.
         .with(Deselect, reads && detail.is_some());
@@ -226,6 +236,7 @@ mod tests {
             SetUpSsh,
             ChangeSettings,
             Deselect,
+            TypeIntoApp,
         ];
         let listed = |commands: Commands| -> Vec<Command> {
             all.into_iter().filter(|it| commands.has(*it)).collect()
@@ -276,7 +287,7 @@ mod tests {
         // Selected login: its item commands are both offered and enabled.
         let item = login_item();
         let selected = View {
-            detail: Some(Arc::new(detail_of(&item, true, false))),
+            detail: Some(Arc::new(detail_of(&item, true, false, true))),
             ..open.clone()
         };
         let its_own = [
@@ -287,11 +298,19 @@ mod tests {
             CopyUsername,
             CopyPassword,
             CopyCode,
+            TypeIntoApp,
         ];
         assert_eq!(offers(&selected), its_own);
         for command in its_own {
             assert!(commands_of(&selected).0.has(command), "{command:?}");
         }
+        // Typing into another app is only offered while Auto-Type is on.
+        let without_typing = View {
+            detail: Some(Arc::new(detail_of(&item, true, false, false))),
+            ..open.clone()
+        };
+        assert!(!commands_of(&without_typing).1.has(TypeIntoApp));
+        assert!(!commands_of(&without_typing).0.has(TypeIntoApp));
         // Deselect is enabled when an item is selected, but is not part of `offers`.
         assert!(commands_of(&selected).0.has(Deselect));
         assert!(!commands_of(&open).0.has(Deselect));
@@ -311,7 +330,8 @@ mod tests {
                 CopyPassword,
                 CopyCode,
                 ChangeSettings,
-                Deselect
+                Deselect,
+                TypeIntoApp
             ]
         );
         assert_eq!(
@@ -349,7 +369,8 @@ mod tests {
                 CopyPassword,
                 CopyCode,
                 ChangeSettings,
-                Deselect
+                Deselect,
+                TypeIntoApp
             ]
         );
 
@@ -357,7 +378,7 @@ mod tests {
         let mut binned = login_item();
         binned.trashed = true;
         let in_trash = View {
-            detail: Some(Arc::new(detail_of(&binned, true, false))),
+            detail: Some(Arc::new(detail_of(&binned, true, false, true))),
             ..open.clone()
         };
         assert_eq!(

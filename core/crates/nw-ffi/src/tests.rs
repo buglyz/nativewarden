@@ -3553,10 +3553,7 @@ fn whether_the_app_keeps_an_icon_in_the_menu_bar_is_a_setting_through_the_c_abi(
     }
     assert_eq!(value(NwSetting::LockWhenAway), 0);
     // Out-of-range setting numbers return 0.
-    assert_eq!(
-        unsafe { nw_app_setting(shell.app, NwSetting::LockWhenAway as u32 + 1) },
-        0
-    );
+    assert_eq!(unsafe { nw_app_setting(shell.app, u32::MAX) }, 0);
 }
 
 /// Verifies that tampering with `settings.json` while locked is detected on unlock, resets all
@@ -4440,6 +4437,8 @@ fn what_fills_logins_in_is_a_client_of_the_app_through_the_c_abi() {
     }
     let offered = || shell.read(|snapshot| unsafe { nw_snapshot_code_offer(snapshot) });
     assert_eq!(offered(), 0);
+    // Auto-Type is on by default on Windows.
+    unsafe { nw_app_set_setting(app, NwSetting::Autotype as u32, 0) };
     // Retrieving with `NwFillWanted::Password` on a login that has TOTP triggers a floating
     // code offer in the main app.
     let is_a_code = |code: &str| {
@@ -4458,7 +4457,7 @@ fn what_fills_logins_in_is_a_client_of_the_app_through_the_c_abi() {
             string(nw_snapshot_code_login(snapshot)).as_deref(),
             Some("GitHub")
         );
-        // Auto-type is disabled by default, so typing the offered code is not available.
+        // Auto-Type is off, so typing the offered code is not available.
         assert!(!nw_snapshot_code_types(snapshot));
         // System AutoFill provides no field coordinates, leaving output parameters untouched.
         let (mut x, mut y, mut width, mut height) = (7i32, 7i32, 7u32, 7u32);
@@ -5298,15 +5297,26 @@ fn a_login_is_typed_into_another_programs_window_through_the_c_abi() {
     };
     let mstsc = Some(r"C:\Windows\System32\mstsc.exe");
 
-    // Auto-type is disabled by default.
+    // Auto-Type is off by default except on Windows, and its shortcut is off everywhere.
     let setting = NwSetting::Autotype as u32;
+    let by_shortcut = NwSetting::AutotypeByShortcut as u32;
     unsafe {
         assert_eq!(nw_setting_kind(setting), NwSettingKind::YesOrNo);
-        assert_eq!(nw_app_setting(app, setting), 0);
+        assert_eq!(nw_setting_kind(by_shortcut), NwSettingKind::YesOrNo);
+        assert_eq!(nw_app_setting(app, setting), u64::from(cfg!(windows)));
+        assert_eq!(nw_app_setting(app, by_shortcut), 0);
+        assert!(!nw_app_uses_typing_shortcut(app));
+        assert!(!nw_app_uses_typing_shortcut(ptr::null()));
     }
     assert_eq!(ask("Remote Desktop Connection", mstsc, true), 0);
     assert_eq!(stage(), NwTypingStage::None);
-    unsafe { nw_app_set_setting(app, setting, 1) };
+    // Turning Auto-Type on turns its shortcut on too.
+    unsafe {
+        nw_app_set_setting(app, setting, 0);
+        nw_app_set_setting(app, setting, 1);
+        assert_eq!(nw_app_setting(app, by_shortcut), 1);
+        assert!(nw_app_uses_typing_shortcut(app));
+    }
 
     // Single matching login advances straight to `Fields` with secrets omitted from the snapshot.
     let request = ask("Remote Desktop Connection", mstsc, true);
@@ -5535,6 +5545,70 @@ fn a_login_is_typed_into_another_programs_window_through_the_c_abi() {
     assert_eq!(stage(), NwTypingStage::Fields);
     assert_eq!(take(request, 0).as_deref(), Some("admin"));
     unsafe { nw_app_typing_cancel(app) };
+
+    // With the shortcut off, a login selected in the app is typed into the window gone to next,
+    // after the master password if it asks for one.
+    unsafe {
+        nw_app_set_setting(app, by_shortcut, 0);
+        assert!(!nw_app_uses_typing_shortcut(app));
+        assert_eq!(nw_app_typing_field_shortcut(app, 0), 0);
+    }
+    assert_eq!(ask("Remote Desktop Connection", mstsc, true), 0);
+    let guarded = c(&ids[3]);
+    unsafe { nw_app_select(app, guarded.as_ptr()) };
+    shell.until("guarded login selected", |snapshot| unsafe {
+        nw_snapshot_offers(snapshot, NwCommand::TypeIntoApp as u32)
+            && nw_snapshot_can(snapshot, NwCommand::TypeIntoApp as u32)
+    });
+    unsafe {
+        assert!(!nw_app_ready_for(app, NwWanted::TypeIntoApp as u32, 0));
+        nw_app_confirm_password(app, password.as_ptr());
+    }
+    shell.until("master password given", |snapshot| unsafe {
+        nw_snapshot_password_ask(snapshot) == NwPasswordAsk::None
+    });
+    let (mut wanted, mut index) = (NwWanted::Delete, 7);
+    unsafe {
+        assert!(nw_app_take_granted(app, &mut wanted, &mut index));
+    }
+    assert_eq!((wanted, index), (NwWanted::TypeIntoApp, 0));
+    let request = unsafe { nw_app_type_selected(app) };
+    assert!(request != 0);
+    shell.read(|snapshot| unsafe {
+        assert_eq!(nw_snapshot_typing_stage(snapshot), NwTypingStage::Target);
+        assert_eq!(nw_snapshot_typing_request(snapshot), request);
+        assert_eq!(
+            str_from(nw_snapshot_typing_login(snapshot)),
+            Some("Guarded")
+        );
+        assert_eq!(str_from(nw_snapshot_typing_window(snapshot)), Some(""));
+    });
+    assert_eq!(take(request, 0), None);
+    let notes = c("notes.txt - Notepad");
+    let notepad = c(r"C:\Windows\notepad.exe");
+    unsafe {
+        nw_app_typing_target(app, request + 1, notes.as_ptr(), notepad.as_ptr(), true);
+        assert_eq!(stage(), NwTypingStage::Target);
+        nw_app_typing_target(app, request, notes.as_ptr(), notepad.as_ptr(), true);
+        nw_app_typing_target(ptr::null(), request, ptr::null(), ptr::null(), true);
+    }
+    shell.read(|snapshot| unsafe {
+        assert_eq!(nw_snapshot_typing_stage(snapshot), NwTypingStage::Fields);
+        assert_eq!(
+            str_from(nw_snapshot_typing_window(snapshot)),
+            Some("notes.txt - Notepad")
+        );
+    });
+    assert_eq!(take(request, 1).as_deref(), Some("guarded-password"));
+    unsafe {
+        nw_app_typing_cancel(app);
+        assert_eq!(nw_app_type_selected(ptr::null()), 0);
+        // Nothing to type while Auto-Type is off.
+        nw_app_set_setting(app, setting, 0);
+        assert_eq!(nw_app_type_selected(app), 0);
+        nw_app_set_setting(app, setting, 1);
+        nw_app_select(app, ptr::null());
+    }
 
     // Auto-type shortcut defaults to Ctrl+Alt+B, persists to settings, and validates inputs.
     let usual = NW_SHORTCUT_CONTROL | NW_SHORTCUT_ALT | u32::from(b'B');

@@ -1,9 +1,14 @@
 //! Presentation layer support for auto-typing a login into another application's window.
 //!
 //! Clients own the platform mechanics: global shortcut registration, active-window inspection,
-//! and keystroke synthesis. A client starts a session with [`App::type_into`], renders
-//! [`View::typing`](super::View::typing), and drives each stage:
+//! and keystroke synthesis. A client starts a session with [`App::type_into`] when the global
+//! shortcut is pressed in another app, or with [`App::type_selected`] for the login selected in
+//! the app ([`Command::TypeIntoApp`]). It renders [`View::typing`](super::View::typing) and
+//! drives each stage:
 //!
+//! - [`TypingStage::Target`]: a login chosen in the app waits for the window to type it into.
+//!   Step aside so the app the person was using comes back to the front, and report the first
+//!   other window that does with [`App::typing_target`].
 //! - [`TypingStage::Unlock`]: the vault is locked; show the unlock UI while the request waits.
 //! - [`TypingStage::Choose`]: let the user pick a login, forward search text with
 //!   [`App::typing_search`], and submit the selection with [`App::typing_choose`].
@@ -19,6 +24,9 @@
 //! request, on vault lock, if the item disappears, on inactivity timeout, or when the global
 //! shortcut is pressed again in the same target window during [`TypingStage::Fields`].
 //!
+//! The global shortcut, and the field shortcuts while the panel is open, are only in use while
+//! [`App::uses_typing_shortcut`]; without it, a session starts only from the app.
+//!
 //! During [`TypingStage::Choose`], the user can optionally associate the chosen login with the
 //! window title via [`Typing::remember`]. The core updates the login item and reports the
 //! outcome in the view.
@@ -33,7 +41,7 @@ use std::{sync::Arc, time::Duration};
 use tokio::time::Instant;
 use zeroize::Zeroizing;
 
-use super::{Activity, App, Problem, Screen, Ui, by_id};
+use super::{Activity, App, Command, Problem, Screen, Ui, by_id};
 use crate::{
     Change, Core, FillCandidate, Shortcut,
     autotype::{self, TypeCaution, TypeTarget, TypedField},
@@ -65,6 +73,10 @@ pub(super) struct TypingRequest {
 }
 
 enum Stage {
+    /// A login chosen in the app, waiting for the window to type it into.
+    Target {
+        item: String,
+    },
     Locked,
     Choosing,
     /// Waiting for master password reprompt on the chosen login.
@@ -87,7 +99,7 @@ pub struct Typing {
     /// Request ID. Clients associate target-window metadata with this ID and pass it back to
     /// [`App::take_typing`].
     pub request: u64,
-    /// Title of the target window.
+    /// Title of the target window (empty during [`TypingStage::Target`]).
     pub window: String,
     /// Current stage of the auto-type workflow.
     pub stage: TypingStage,
@@ -98,7 +110,8 @@ pub struct Typing {
     /// Matching logins offered during [`TypingStage::Choose`]: window matches when `search` is
     /// empty, or vault-wide search results otherwise.
     pub logins: Vec<FillCandidate>,
-    /// Name of the chosen login during [`TypingStage::Password`] and [`TypingStage::Fields`].
+    /// Name of the chosen login during [`TypingStage::Target`], [`TypingStage::Password`], and
+    /// [`TypingStage::Fields`].
     pub login: Option<String>,
     /// True if the last submitted master password was incorrect.
     pub wrong: bool,
@@ -119,6 +132,9 @@ pub struct Typing {
 /// Current stage of an auto-type session (see the [module](self) docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TypingStage {
+    /// A login chosen in the app ([`Typing::login`]) waits for the person to go to the window
+    /// to type it into; report it with [`App::typing_target`].
+    Target,
     /// Vault is locked; waiting for the user to unlock it.
     Unlock,
     /// Waiting for the user to choose a login.
@@ -203,6 +219,19 @@ pub(super) fn settle(ui: &mut Ui, core: &Core, screen: Screen) -> Option<Typing>
         None => (None, None),
     };
     let (stage, login, wrong, fields) = match &request.stage {
+        Stage::Target { item } => {
+            // End the session if the login was deleted or trashed while waiting.
+            let Some(name) = core
+                .peek_item(item)
+                .ok()
+                .filter(|item| !item.trashed)
+                .map(|item| item.name)
+            else {
+                ui.typing = None;
+                return None;
+            };
+            (TypingStage::Target, Some(name), false, Vec::new())
+        }
         Stage::Locked => (TypingStage::Unlock, None, false, Vec::new()),
         Stage::Choosing => (TypingStage::Choose, None, false, Vec::new()),
         Stage::Asking { name, wrong, .. } => (
@@ -256,11 +285,12 @@ impl App {
 
     /// Starts an auto-type session for the active window when the global shortcut is pressed.
     ///
-    /// Returns the new request ID, or `0` if auto-type is disabled, the user is logged out, or
-    /// pressing the shortcut again in the same target window dismissed an active
-    /// [`TypingStage::Fields`] overlay. Replaces any previous auto-type request.
+    /// Returns the new request ID, or `0` if the shortcut is not in use
+    /// ([`App::uses_typing_shortcut`]), the user is logged out, or pressing the shortcut again in
+    /// the same target window dismissed an active [`TypingStage::Fields`] overlay. Replaces any
+    /// previous auto-type request.
     pub fn type_into(self: &Arc<Self>, target: TypeTarget) -> u64 {
-        if !self.core.settings().autotype {
+        if !self.uses_typing_shortcut() {
             return 0;
         }
         let screen = match self.core.status().state {
@@ -307,6 +337,93 @@ impl App {
         self.forget_typing_in_time();
         self.refresh();
         id
+    }
+
+    /// Starts typing the selected login into another app ([`Command::TypeIntoApp`]): the session
+    /// waits at [`TypingStage::Target`] for the window the person goes to next, which the client
+    /// reports with [`App::typing_target`]. The client steps aside first, so the app the person
+    /// was using comes back to the front.
+    ///
+    /// Call [`App::ready_for`] with [`Wanted::TypeIntoApp`](super::Wanted::TypeIntoApp) first: a
+    /// login that requires master password reprompt is refused until it has been given. Returns
+    /// the new request ID, replacing any previous auto-type request, or `0` (recording why in
+    /// [`Problem`]) if the command is not available.
+    pub fn type_selected(self: &Arc<Self>) -> u64 {
+        let item = {
+            let ui = self.ui();
+            let view = &ui.view;
+            match view.detail.as_ref() {
+                Some(detail) if view.can.has(Command::TypeIntoApp) => Ok(detail.id.clone()),
+                _ => Err(Error::InvalidInput(
+                    "the selected item cannot be typed into another app".into(),
+                )),
+            }
+        };
+        let checked = item.and_then(|item| {
+            let found = self.core.peek_item(&item)?;
+            self.check_password_given(&found)?;
+            Ok(item)
+        });
+        let item = match checked {
+            Ok(item) => item,
+            Err(error) => {
+                self.fail(&error);
+                return 0;
+            }
+        };
+        let id = {
+            let mut ui = self.ui();
+            ui.typing_count += 1;
+            let id = ui.typing_count;
+            // Only one floating overlay is shown at a time; dismiss any pending code offer.
+            ui.code = None;
+            ui.problem = None;
+            ui.typing = Some(TypingRequest {
+                id,
+                // Known once the person goes to it; see `typing_target`.
+                target: TypeTarget {
+                    title: String::new(),
+                    program: None,
+                    reachable: true,
+                },
+                touched: Instant::now(),
+                search: String::new(),
+                stage: Stage::Target { item },
+                settled: true,
+                to_remember: None,
+                remembered: None,
+            });
+            id
+        };
+        self.forget_typing_in_time();
+        self.refresh();
+        id
+    }
+
+    /// Reports the window the person went to while `request` waits at [`TypingStage::Target`]:
+    /// the session moves on to [`TypingStage::Fields`] for that window, or to
+    /// [`TypingStage::Unreachable`] if keystrokes cannot reach it. Does nothing for any other
+    /// request or stage. Do not report NativeWarden's own windows.
+    pub fn typing_target(self: &Arc<Self>, request: u64, target: TypeTarget) {
+        {
+            let mut ui = self.ui();
+            let Some(waiting) = ui.typing.as_mut().filter(|waiting| waiting.id == request) else {
+                return;
+            };
+            let Stage::Target { item } = &waiting.stage else {
+                return;
+            };
+            // The login was chosen in the app, after any master password it asks for.
+            waiting.stage = if target.reachable {
+                Stage::Fields { item: item.clone() }
+            } else {
+                Stage::Unreachable
+            };
+            waiting.target = target;
+            waiting.touched = Instant::now();
+        }
+        self.forget_typing_in_time();
+        self.refresh();
     }
 
     /// Filters logins vault-wide by name, username, or URI during [`TypingStage::Choose`].
@@ -493,9 +610,12 @@ impl App {
 
     /// Returns the keyboard shortcut for typing the field at index `field` in [`Typing::fields`]
     /// (combining the modifiers of [`App::typing_shortcut`] with the field's digit), or `None`
-    /// if that index has no shortcut.
+    /// if that index has no shortcut or the shortcut is not in use
+    /// ([`App::uses_typing_shortcut`]).
     pub fn typing_field_shortcut(&self, field: usize) -> Option<Shortcut> {
-        self.typing_shortcut().for_field(field)
+        self.uses_typing_shortcut()
+            .then(|| self.typing_shortcut().for_field(field))
+            .flatten()
     }
 
     /// Cancels the active auto-type session at any stage.
@@ -549,7 +669,7 @@ mod tests {
         testing::{CLASSIC, account_on_disk, items_on_disk},
     };
 
-    /// Creates an unlocked test app with auto-type enabled and four sample logins:
+    /// Creates an unlocked test app with auto-type and its shortcut on and four sample logins:
     /// Remote Desktop (with TOTP and custom fields), two VPN logins, and one requiring
     /// master password reprompt. Returns the temp dir, app, item IDs, and master password.
     async fn app() -> (tempfile::TempDir, Arc<App>, Vec<String>, String) {
@@ -599,6 +719,8 @@ mod tests {
         core.unlock(&password).await.unwrap();
         let app = App::new(core, Handle::current(), || {});
         app.set_setting(Setting::Autotype, 1);
+        // Auto-Type is already on by default on Windows, where its shortcut is not.
+        app.set_setting(Setting::AutotypeByShortcut, 1);
         (directory, app, ids, password)
     }
 
@@ -971,6 +1093,183 @@ mod tests {
         app.core.unlock(&password).await.unwrap();
         app.refresh();
         assert_eq!(typed(&app, request, 0), None);
+    }
+
+    /// The shortcut is a setting of its own: off, nothing listens for it or for the field
+    /// shortcuts, while Auto-Type itself stays on. Turning Auto-Type on turns it on again.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_shortcut_comes_on_with_auto_type_and_goes_off_on_its_own() {
+        let (_directory, app, _, _) = app().await;
+        let title = "Remote Desktop Connection";
+        assert!(app.uses_typing_shortcut());
+
+        app.set_setting(Setting::AutotypeByShortcut, 0);
+        assert_eq!(app.setting(Setting::AutotypeByShortcut).0, 0);
+        assert_eq!(app.setting(Setting::Autotype).0, 1);
+        assert!(!app.uses_typing_shortcut());
+        assert_eq!(
+            app.type_into(window(title)),
+            0,
+            "the shortcut is not in use"
+        );
+        assert_eq!(app.view().typing, None);
+        assert_eq!(app.typing_field_shortcut(0), None);
+        // The shortcut itself is kept to show in Settings.
+        assert_eq!(app.typing_shortcut(), Shortcut::USUAL);
+
+        // Turning Auto-Type off and on again brings the shortcut back.
+        app.set_setting(Setting::Autotype, 0);
+        assert!(!app.uses_typing_shortcut());
+        assert_eq!(app.setting(Setting::AutotypeByShortcut).0, 0);
+        app.set_setting(Setting::Autotype, 1);
+        assert_eq!(app.setting(Setting::AutotypeByShortcut).0, 1);
+        assert!(app.uses_typing_shortcut());
+        assert!(app.type_into(window(title)) != 0);
+        app.typing_cancel();
+
+        // With Auto-Type off, the shortcut setting can still change, and turning Auto-Type on
+        // brings it on again unless that same change says otherwise.
+        app.set_setting(Setting::Autotype, 0);
+        app.set_setting(Setting::AutotypeByShortcut, 0);
+        app.set_setting(Setting::Autotype, 1);
+        assert_eq!(app.setting(Setting::AutotypeByShortcut).0, 1);
+        app.set_setting(Setting::Autotype, 0);
+        app.core
+            .set_settings(crate::Settings {
+                autotype: true,
+                autotype_by_shortcut: false,
+                ..app.core.settings()
+            })
+            .unwrap();
+        assert_eq!(app.setting(Setting::Autotype).0, 1);
+        assert!(!app.uses_typing_shortcut());
+    }
+
+    /// A login chosen in the app waits for the window the person goes to next, then is typed
+    /// there like one found by the shortcut, without the shortcut being in use.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_login_chosen_in_the_app_is_typed_into_the_window_gone_to_next() {
+        let (_directory, app, ids, _) = app().await;
+        app.set_setting(Setting::AutotypeByShortcut, 0);
+        app.select(Some(&ids[0]));
+        let view = app.view();
+        assert!(view.offers.has(Command::TypeIntoApp));
+        assert!(view.can.has(Command::TypeIntoApp));
+        assert!(app.ready_for(super::super::Wanted::TypeIntoApp));
+
+        let request = app.type_selected();
+        assert!(request != 0);
+        let view = app.view();
+        let typing = view.typing.as_ref().unwrap();
+        assert_eq!(typing.request, request);
+        assert_eq!(typing.stage, TypingStage::Target);
+        assert_eq!(typing.login.as_deref(), Some("Remote Desktop"));
+        assert_eq!(typing.window, "");
+        assert!(typing.fields.is_empty() && typing.logins.is_empty());
+        assert_eq!(typed(&app, request, 0), None, "no window yet");
+        // A window reported for another request changes nothing.
+        app.typing_target(request + 1, window("Notepad"));
+        assert_eq!(stage(&app), Some(TypingStage::Target));
+
+        // The window gone to is typed into, whatever its title.
+        app.typing_target(request, window("notes.txt - Notepad"));
+        let view = app.view();
+        let typing = view.typing.as_ref().unwrap();
+        assert_eq!(typing.stage, TypingStage::Fields);
+        assert_eq!(typing.window, "notes.txt - Notepad");
+        assert_eq!(typing.fields.len(), 5);
+        assert_eq!(typed(&app, request, 0).as_deref(), Some("admin"));
+        assert_eq!(typed(&app, request, 1).as_deref(), Some("rdp-password"));
+        // Once there, a later window does not move it.
+        app.typing_target(request, window("Example VPN"));
+        assert_eq!(
+            app.view().typing.as_ref().unwrap().window,
+            "notes.txt - Notepad"
+        );
+
+        // The login was chosen in the app, so a browser window is typed into too, with the
+        // usual caution; a window keystrokes cannot reach is reported as such.
+        let request = app.type_selected();
+        let mut browser = window("Sign in - Example");
+        browser.program = Some(r"C:\Program Files\Mozilla Firefox\firefox.exe".into());
+        app.typing_target(request, browser);
+        let view = app.view();
+        let typing = view.typing.as_ref().unwrap();
+        assert_eq!(typing.stage, TypingStage::Fields);
+        assert_eq!(typing.caution, Some(TypeCaution::Browser));
+        let request = app.type_selected();
+        let mut elevated = window("Administrator: Command Prompt");
+        elevated.reachable = false;
+        app.typing_target(request, elevated);
+        assert_eq!(stage(&app), Some(TypingStage::Unreachable));
+        assert_eq!(typed(&app, request, 0), None);
+
+        // A session waiting for its window ends when the vault locks.
+        app.type_selected();
+        assert_eq!(stage(&app), Some(TypingStage::Target));
+        app.core.lock();
+        app.refresh();
+        assert_eq!(app.view().typing, None);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_login_chosen_in_the_app_asks_for_the_master_password_there_first() {
+        let (_directory, app, ids, password) = app().await;
+        let guarded = &ids[3];
+        app.select(Some(guarded));
+        assert!(app.view().can.has(Command::TypeIntoApp));
+
+        // Without the master password, the core refuses to start.
+        assert_eq!(app.type_selected(), 0);
+        assert!(app.view().problem.is_some());
+        assert_eq!(app.view().typing, None);
+
+        // Asked for in the app, as for copying a password, and granted once given.
+        assert!(!app.ready_for(super::super::Wanted::TypeIntoApp));
+        assert!(app.view().password_ask.is_some());
+        app.confirm_password(&password);
+        idle(&app).await;
+        assert_eq!(app.take_granted(), Some(super::super::Wanted::TypeIntoApp));
+        let request = app.type_selected();
+        assert!(request != 0);
+        assert!(app.view().problem.is_none());
+        // It is not asked for again in the panel.
+        app.typing_target(request, window("Guarded Tool"));
+        assert_eq!(stage(&app), Some(TypingStage::Fields));
+        assert_eq!(typed(&app, request, 1).as_deref(), Some("guarded-password"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_a_login_with_something_to_type_is_typed_from_the_app_and_only_with_auto_type_on()
+    {
+        let (_directory, app, ids, _) = app().await;
+        app.select(Some(&ids[0]));
+        app.set_setting(Setting::Autotype, 0);
+        let view = app.view();
+        assert!(!view.offers.has(Command::TypeIntoApp));
+        assert!(!view.can.has(Command::TypeIntoApp));
+        assert_eq!(app.type_selected(), 0);
+        assert!(app.view().problem.is_some());
+        assert_eq!(app.view().typing, None);
+
+        // Nothing selected, nothing to type.
+        app.set_setting(Setting::Autotype, 1);
+        app.select(None);
+        assert_eq!(app.type_selected(), 0);
+
+        // A waiting session ends when Auto-Type is turned off, and when it is left alone.
+        app.select(Some(&ids[0]));
+        app.type_selected();
+        assert_eq!(stage(&app), Some(TypingStage::Target));
+        app.set_setting(Setting::Autotype, 0);
+        assert_eq!(app.view().typing, None);
+        app.set_setting(Setting::Autotype, 1);
+        app.type_selected();
+        app.ui().typing.as_mut().unwrap().touched = Instant::now()
+            .checked_sub(KEPT_FOR + Duration::from_secs(1))
+            .unwrap();
+        app.refresh();
+        assert_eq!(app.view().typing, None);
     }
 
     /// A build that may not type into other apps (a Mac App Store build) never has Auto-Type

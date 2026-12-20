@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use super::{Activity, App, Asking, Command, draft::PROPERTIES, sends};
 use crate::{
+    autotype,
     error::{Error, Result},
     icons::icon_host,
     model::{AttachmentView, FieldKind, Item, ItemKind, UriMatch},
@@ -261,6 +262,9 @@ pub struct Detail {
     /// Timestamps (Unix epoch seconds, newest first) of previous passwords. Fetch values by index
     /// via [`App::past_password`].
     pub password_history: Vec<Option<u64>>,
+    /// Whether Auto-Type is on and this is a login with something it can type into another app
+    /// (see [`Command::TypeIntoApp`]).
+    pub can_type: bool,
 }
 
 /// Section heading under which related fields are grouped when viewing or editing.
@@ -348,6 +352,8 @@ pub enum Wanted {
     Trash,
     /// Permanently delete the item.
     Delete,
+    /// Type the login into another app ([`App::type_selected`]).
+    TypeIntoApp,
 }
 
 /// Active master password reprompt dialog state for a protected item.
@@ -439,6 +445,9 @@ impl App {
                 // unlocked vault cannot be used to destroy protected items.
                 Wanted::Trash => view.can.has(Command::MoveToTrash),
                 Wanted::Delete => view.can.has(Command::Delete),
+                // Typing a protected login anywhere requires the master password, as Auto-Type's
+                // own login picker does.
+                Wanted::TypeIntoApp => view.can.has(Command::TypeIntoApp),
             };
             if !kept {
                 return true;
@@ -714,7 +723,13 @@ fn fields_of(item: &Item) -> Vec<FullField> {
 }
 
 /// Builds a [`Detail`] snapshot for `item` with all concealed values omitted.
-pub(super) fn detail_of(item: &Item, shows_icons: bool, needs_password: bool) -> Detail {
+/// Builds the detail view of `item`; `types` says whether Auto-Type is on.
+pub(super) fn detail_of(
+    item: &Item,
+    shows_icons: bool,
+    needs_password: bool,
+    types: bool,
+) -> Detail {
     let uris = item.login.as_ref().map(|login| login.uris.as_slice());
     Detail {
         id: item.id.clone(),
@@ -737,6 +752,7 @@ pub(super) fn detail_of(item: &Item, shows_icons: bool, needs_password: bool) ->
             .iter()
             .map(|past| past.last_used)
             .collect(),
+        can_type: types && !autotype::fields(item, unix_now()).is_empty(),
     }
 }
 
@@ -761,7 +777,7 @@ mod tests {
             created,
         };
         item.login.as_mut().unwrap().passkeys = vec![passkey(Some(1_772_600_767))];
-        let detail = detail_of(&item, true, false);
+        let detail = detail_of(&item, true, false, false);
         let roles: Vec<FieldRole> = detail.fields.iter().map(|field| field.role).collect();
         assert_eq!(
             roles[..4],
@@ -782,10 +798,10 @@ mod tests {
         // One that does not say when it was made goes by its login's creation.
         item.created = Some(1_700_000_000);
         item.login.as_mut().unwrap().passkeys = vec![passkey(None)];
-        let detail = detail_of(&item, true, false);
+        let detail = detail_of(&item, true, false, false);
         assert_eq!(detail.fields[3].value.as_deref(), Some("1700000000"));
         // A login without one has no such field.
-        let detail = detail_of(&login_item(), true, false);
+        let detail = detail_of(&login_item(), true, false, false);
         assert!(
             detail
                 .fields
@@ -796,7 +812,7 @@ mod tests {
 
     #[test]
     fn a_detail_lists_the_fields_in_order_and_carries_no_secret() {
-        let detail = detail_of(&login_item(), true, false);
+        let detail = detail_of(&login_item(), true, false, false);
         let roles: Vec<FieldRole> = detail.fields.iter().map(|field| field.role).collect();
         assert_eq!(
             roles,
@@ -857,7 +873,7 @@ mod tests {
             "androidapp://com.github.android".into(),
         ];
         login.uri_matches = vec![UriMatch::Default; 3];
-        let detail = detail_of(&item, true, false);
+        let detail = detail_of(&item, true, false, false);
         let field = |role: FieldRole| {
             detail
                 .fields
@@ -912,7 +928,7 @@ mod tests {
         login.password = Some(String::new());
         login.totp = None;
         login.uris.clear();
-        let detail = detail_of(&item, true, false);
+        let detail = detail_of(&item, true, false, false);
         assert_eq!(detail.fields.len(), 1);
         assert_eq!(detail.fields[0].role, FieldRole::Username);
     }

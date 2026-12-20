@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Windows:** Auto-Type is now on by default. Its keyboard shortcut stays off until you turn it on in Settings, so it no longer takes a key combination from other apps unasked: on some keyboard layouts, `Ctrl+Alt+B` is how you type `{`.
+
 ### Fixed
 
 - **Windows:** A `Ctrl+F` tooltip no longer pops up while the search box has the focus. The search box itself no longer shows the shortcut when you point at it; buttons still show theirs, such as `F5` on Sync.
