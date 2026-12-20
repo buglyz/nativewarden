@@ -413,6 +413,7 @@ namespace winrt::NativeWarden::implementation
             button.IsEnabled(snapshot.Can(command));
         };
         show(CommandEdit(), NW_COMMAND_EDIT);
+        show(CommandTypeIntoApp(), NW_COMMAND_TYPE_INTO_APP);
         show(CommandFavorite(), NW_COMMAND_TOGGLE_FAVORITE);
         show(CommandAttach(), NW_COMMAND_ATTACH_FILE);
         show(CommandCopyLink(), NW_COMMAND_COPY_SEND_LINK);
@@ -1280,6 +1281,12 @@ namespace winrt::NativeWarden::implementation
         Want(NW_WANTED_EDITOR);
     }
 
+    void VaultPage::OnTypeIntoApp(Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
+    {
+        // A protected login asks for the master password here first, via Want().
+        Want(NW_WANTED_TYPE_INTO_APP);
+    }
+
     void VaultPage::OnFavorite(Windows::Foundation::IInspectable const&, RoutedEventArgs const&)
     {
         if (m_core)
@@ -1696,6 +1703,11 @@ namespace winrt::NativeWarden::implementation
             break;
         case NW_WANTED_EDITOR:
             m_core->EditSelected();
+            break;
+        case NW_WANTED_TYPE_INTO_APP:
+            // The app follows the request from here, going back to the window that was in
+            // front before (see App::FollowTyping).
+            m_core->TypeSelected();
             break;
         }
     }

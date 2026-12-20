@@ -148,6 +148,10 @@
                             <KeyboardAccelerator Key="E" Modifiers="Control" />
                         </AppBarButton.KeyboardAccelerators>
                     </AppBarButton>
+                    <!-- Icon only, so its long name does not push the other commands off the bar. -->
+                    <AppBarButton x:Name="CommandTypeIntoApp" x:Uid="CommandTypeIntoApp" Click="OnTypeIntoApp" LabelPosition="Collapsed">
+                        <AppBarButton.Icon><FontIcon Glyph="&#xE765;" /></AppBarButton.Icon>
+                    </AppBarButton>
                     <AppBarToggleButton x:Name="CommandFavorite" x:Uid="CommandFavorite" Click="OnFavorite">
                         <AppBarToggleButton.Icon><FontIcon Glyph="&#xE734;" /></AppBarToggleButton.Icon>
                     </AppBarToggleButton>

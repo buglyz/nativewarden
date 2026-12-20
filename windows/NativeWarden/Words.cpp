@@ -617,6 +617,7 @@ namespace nw
         case NW_SETTING_STATUS_ICON: return Word(L"SettingStatusIcon");
         case NW_SETTING_LOCK_WHEN_AWAY: return Word(L"SettingLockWhenAway");
         case NW_SETTING_AUTOTYPE: return Word(L"SettingAutotype");
+        case NW_SETTING_AUTOTYPE_BY_SHORTCUT: return Word(L"SettingAutotypeByShortcut");
         case NW_SETTING_BROWSER: return Word(L"SettingBrowser");
         case NW_SETTING_BROWSER_FILLS_AT_ONCE: return Word(L"SettingBrowserFillsAtOnce");
         case NW_SETTING_UPDATE_CHECKS: return Word(L"SettingUpdateChecks");
@@ -635,6 +636,7 @@ namespace nw
         case NW_SETTING_SSH_AGENT: return Word(L"SettingSshAgentDescription");
         case NW_SETTING_SSH_AGENT_ASK: return Word(L"SettingSshAgentAskDescription");
         case NW_SETTING_UPDATE_CHECKS: return Word(L"SettingUpdateChecksDescription");
+        case NW_SETTING_AUTOTYPE_BY_SHORTCUT: return Word(L"SettingAutotypeByShortcutDescription");
         default: break;
         }
         return {};
@@ -653,6 +655,7 @@ namespace nw
         case NW_SETTING_SSH_AGENT_ASK: return L"\uEA18";
         case NW_SETTING_STATUS_ICON: return L"\uE7F4";
         case NW_SETTING_AUTOTYPE: return L"\uE765";
+        case NW_SETTING_AUTOTYPE_BY_SHORTCUT: return L"\uE92E";
         case NW_SETTING_BROWSER: return L"\uE774";
         case NW_SETTING_BROWSER_FILLS_AT_ONCE: return L"\uE945";
         case NW_SETTING_UPDATE_CHECKS: return L"\uE777";

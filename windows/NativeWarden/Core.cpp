@@ -420,6 +420,16 @@ namespace nw
         return nw_app_type_into(m_app, Narrow{ title }.get(), program.empty() ? nullptr : Narrow{ program }.get(), reachable);
     }
 
+    uint64_t Core::TypeSelected()
+    {
+        return nw_app_type_selected(m_app);
+    }
+
+    void Core::TypingTarget(uint64_t request, std::wstring_view title, std::wstring_view program, bool reachable)
+    {
+        nw_app_typing_target(m_app, request, Narrow{ title }.get(), program.empty() ? nullptr : Narrow{ program }.get(), reachable);
+    }
+
     void Core::TypingSearch(std::wstring_view text)
     {
         nw_app_typing_search(m_app, Narrow{ text }.get());
@@ -463,6 +473,11 @@ namespace nw
         // Zero and free the FFI buffer now that it's copied into TypedText.
         nw_string_free(taken);
         return typed;
+    }
+
+    bool Core::UsesTypingShortcut() const
+    {
+        return nw_app_uses_typing_shortcut(m_app);
     }
 
     uint32_t Core::TypingShortcut() const

@@ -148,6 +148,7 @@ namespace winrt::NativeWarden::implementation
             nw::TakeSecretOff();
             nw::StopListening();
             nw::ListenForTypingShortcut(false, 0);
+            nw::WatchForeground(false, nullptr);
             // Close auxiliary floating panels so the app exits cleanly once the main
             // window closes.
             m_picker.reset();
@@ -176,8 +177,16 @@ namespace winrt::NativeWarden::implementation
 
     void App::ApplyTypingShortcut()
     {
-        auto listens = m_core && m_core->Setting(NW_SETTING_AUTOTYPE) != 0;
+        auto listens = m_core && m_core->UsesTypingShortcut();
         nw::ListenForTypingShortcut(listens, m_core ? m_core->TypingShortcut() : 0);
+        // While Auto-Type is on, keep track of the app window in front, to type a login
+        // chosen in the main window into.
+        auto watches = m_core && m_core->Setting(NW_SETTING_AUTOTYPE) != 0;
+        nw::WatchForeground(watches, [this](HWND window) { ForegroundChanged(window); });
+        if (!watches)
+        {
+            m_lastOther = nullptr;
+        }
     }
 
     void App::TypingShortcutPressed()
@@ -207,10 +216,25 @@ namespace winrt::NativeWarden::implementation
         }
         auto snapshot = m_core->Take();
         auto request = snapshot.TypingRequest();
+        // "Type into another app" in the main window starts a request of this app's own,
+        // waiting for the window to type into.
+        if (snapshot.TypingStage() == NW_TYPING_STAGE_TARGET && request != m_typingRequest)
+        {
+            m_typingRequest = request;
+            m_typingWindow = nullptr;
+            m_wasPutAway = false;
+            StepAside();
+        }
         // Only respond to the auto-type request initiated by this app instance.
         auto stage = request == m_typingRequest ? snapshot.TypingStage() : NW_TYPING_STAGE_NONE;
+        m_isAiming = stage == NW_TYPING_STAGE_TARGET;
         switch (stage)
         {
+        case NW_TYPING_STAGE_TARGET:
+            // Nothing to show until the window is known; see TakeAim.
+            m_picker->Hide();
+            m_panel->Hide();
+            break;
         case NW_TYPING_STAGE_UNLOCK:
             // Vault is locked; bring up the unlock screen so the user can proceed.
             m_picker->Hide();
@@ -242,6 +266,55 @@ namespace winrt::NativeWarden::implementation
             m_picker->Hide();
             m_panel->Hide();
             break;
+        }
+    }
+
+    void App::StepAside()
+    {
+        auto back = m_lastOther;
+        if (!back || !IsWindow(back) || !IsWindowVisible(back))
+        {
+            // Nothing to go back to: the next window the person goes to is typed into.
+            return;
+        }
+        if (IsIconic(back))
+        {
+            ::ShowWindow(back, SW_RESTORE);
+        }
+        nw::PutBackInFront(back, [this](bool) { TakeAim(); });
+    }
+
+    void App::TakeAim()
+    {
+        if (!m_core || m_isQuitting)
+        {
+            return;
+        }
+        auto snapshot = m_core->Take();
+        if (snapshot.TypingStage() != NW_TYPING_STAGE_TARGET || snapshot.TypingRequest() != m_typingRequest)
+        {
+            return;
+        }
+        auto target = nw::FindTypingTarget();
+        if (!target || !nw::IsAppWindow(target->window))
+        {
+            return;
+        }
+        m_typingWindow = target->window;
+        m_core->TypingTarget(m_typingRequest, target->title, target->program, target->reachable);
+        FollowTyping();
+    }
+
+    void App::ForegroundChanged(HWND window)
+    {
+        if (!nw::IsAppWindow(window))
+        {
+            return;
+        }
+        m_lastOther = window;
+        if (m_isAiming)
+        {
+            TakeAim();
         }
     }
 

@@ -32,6 +32,20 @@ namespace nw
         constexpr int FirstFieldId = 100;
         std::vector<bool> s_fieldListens;
         std::function<void(size_t)> s_fieldPressed;
+        // Foreground changes in other apps, while watched (see WatchForeground).
+        HWINEVENTHOOK s_foregroundHook{ nullptr };
+        std::function<void(HWND)> s_foreground;
+
+        void CALLBACK ForegroundChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD)
+        {
+            if (object != OBJID_WINDOW || !window || !s_foreground)
+            {
+                return;
+            }
+            // Keep a copy in case the callback stops the watch.
+            auto changed = s_foreground;
+            changed(window);
+        }
 
         LRESULT CALLBACK Hear(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 
@@ -504,6 +518,49 @@ namespace nw
         target.title = std::move(title);
         LookAtProgram(program, target);
         return target;
+    }
+
+    void WatchForeground(bool watches, std::function<void(HWND)> changed)
+    {
+        s_foreground = watches ? std::move(changed) : nullptr;
+        if (watches == (s_foregroundHook != nullptr))
+        {
+            return;
+        }
+        if (watches)
+        {
+            // Out of context, so Windows delivers each event through this thread's message
+            // loop; NativeWarden's own windows are left out.
+            s_foregroundHook = SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, ForegroundChanged, 0, 0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        }
+        else
+        {
+            UnhookWinEvent(s_foregroundHook);
+            s_foregroundHook = nullptr;
+        }
+    }
+
+    bool IsAppWindow(HWND window)
+    {
+        if (!window || !IsWindow(window) || !IsWindowVisible(window) || GetAncestor(window, GA_ROOT) != window)
+        {
+            return false;
+        }
+        wchar_t named[64]{};
+        GetClassNameW(window, named, static_cast<int>(std::size(named)));
+        static constexpr std::wstring_view shell[] = {
+            // The desktop.
+            L"Progman", L"WorkerW",
+            // The taskbar and its hidden notification icons.
+            L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"NotifyIconOverflowWindow", L"TopLevelWindowForOverflowXamlIsland",
+            // Start, search, and the shell's other flyouts.
+            L"Windows.UI.Core.CoreWindow",
+            // The task switcher.
+            L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame", L"ForegroundStaging",
+        };
+        return std::find(std::begin(shell), std::end(shell), std::wstring_view{ named }) == std::end(shell);
     }
 
     void PutBackInFront(HWND window, std::function<void(bool)> then)

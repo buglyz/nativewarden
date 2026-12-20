@@ -605,6 +605,12 @@
   <data name="CommandEdit.Label" xml:space="preserve">
     <value>Edit</value>
   </data>
+  <data name="CommandTypeIntoApp.Label" xml:space="preserve">
+    <value>Type into another app</value>
+  </data>
+  <data name="CommandTypeIntoApp.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Type into another app</value>
+  </data>
   <data name="NewButtonText.Text" xml:space="preserve">
     <value>New</value>
   </data>
@@ -1062,7 +1068,13 @@
     <value>App</value>
   </data>
   <data name="SettingAutotype" xml:space="preserve">
-    <value>Enable auto-type keyboard shortcut</value>
+    <value>Type logins into other apps</value>
+  </data>
+  <data name="SettingAutotypeByShortcut" xml:space="preserve">
+    <value>Use a keyboard shortcut</value>
+  </data>
+  <data name="SettingAutotypeByShortcutDescription" xml:space="preserve">
+    <value>Press the shortcut in another app to type a matching login there</value>
   </data>
   <data name="SettingsBrowsers" xml:space="preserve">
     <value>Browsers</value>
@@ -1089,7 +1101,7 @@
     <value>Keyboard shortcut: {0}. Activate to change.</value>
   </data>
   <data name="SettingAutotypeNote" xml:space="preserve">
-    <value>Press the shortcut in another app to open a panel with that window’s matching login fields (username, password, verification code, and custom fields). Focus a field and click Type, or press the shortcut modifiers with the row number. Press the shortcut again to dismiss the panel. If no login or multiple logins match, you can choose one and optionally remember it for that window.</value>
+    <value>Select a login and click the keyboard button above it (Type into another app), or press the shortcut in another app, to open a panel with the login’s fields (username, password, verification code, and custom fields) beside that app’s window. Focus a field and click Type. With the shortcut on, you can also press its modifiers with the row number, and press the shortcut again to dismiss the panel. If no login or multiple logins match the window, you can choose one and optionally remember it for that window.</value>
   </data>
   <data name="SettingAutotypeTaken" xml:space="preserve">
     <value>{0} is already in use</value>

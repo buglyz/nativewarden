@@ -498,7 +498,7 @@ namespace winrt::NativeWarden::implementation
     bool SettingsView::TypingShortcutIsTaken()
     {
         // Registering a shortcut NativeWarden already holds does nothing.
-        return m_core->Setting(NW_SETTING_AUTOTYPE) != 0 && !nw::ListenForTypingShortcut(true, m_core->TypingShortcut());
+        return m_core->UsesTypingShortcut() && !nw::ListenForTypingShortcut(true, m_core->TypingShortcut());
     }
 
     void SettingsView::BuildHome()
@@ -638,9 +638,14 @@ namespace winrt::NativeWarden::implementation
         }
         case Category::AutoType:
         {
-            // Auto-type enable toggle, global shortcut recorder, and status notes.
+            // Auto-type enable toggle, its shortcut's toggle and recorder, and status notes.
             auto typing = AddGroup(nullptr);
             AddSetting(typing, NW_SETTING_AUTOTYPE);
+            // The shortcut is only turned on or off while Auto-Type is on.
+            auto byShortcut = AddSetting(typing, NW_SETTING_AUTOTYPE_BY_SHORTCUT);
+            auto followAutotype = [this, byShortcut] { byShortcut.IsEnabled(m_core->Setting(NW_SETTING_AUTOTYPE) != 0); };
+            followAutotype();
+            m_refreshes.push_back(followAutotype);
             AddTypingShortcut(typing);
             AddTypingNotes(typing);
             break;
@@ -770,7 +775,7 @@ namespace winrt::NativeWarden::implementation
         return rows;
     }
 
-    void SettingsView::AddSetting(StackPanel const& rows, NwSetting setting)
+    Control SettingsView::AddSetting(StackPanel const& rows, NwSetting setting)
     {
         if (rows.Children().Size() > 0)
         {
@@ -807,6 +812,7 @@ namespace winrt::NativeWarden::implementation
 
         auto id = hstring{ L"Setting" + std::to_wstring(static_cast<uint32_t>(setting)) };
         auto value = m_core->Setting(setting);
+        Control control{ nullptr };
         // Choose ToggleSwitch or ComboBox based on the core's setting kind.
         if (nw_setting_kind(setting) == NW_SETTING_KIND_YES_OR_NO)
         {
@@ -833,6 +839,7 @@ namespace winrt::NativeWarden::implementation
             });
             Grid::SetColumn(box, 1);
             line.Children().Append(box);
+            control = box;
         }
         else
         {
@@ -870,8 +877,10 @@ namespace winrt::NativeWarden::implementation
             });
             Grid::SetColumn(box, 1);
             line.Children().Append(box);
+            control = box;
         }
         rows.Children().Append(WithPicture(line, nw::Glyph(setting)));
+        return control;
     }
 
     void SettingsView::AddNeverSaves(StackPanel const& rows)
@@ -1184,8 +1193,9 @@ namespace winrt::NativeWarden::implementation
         divider.Style(nw::Styled(L"FieldDivider"));
         rows.Children().Append(divider);
 
+        // Indented under the toggle that turns the shortcut on, without an icon of its own.
         Grid line;
-        line.Padding(Thickness{ 16, 12, 16, 12 });
+        line.Padding(Thickness{ TextStart, 12, 16, 12 });
         line.ColumnSpacing(16);
         line.MinHeight(56);
         line.ColumnDefinitions().Append(ColumnDefinition{});
@@ -1260,7 +1270,7 @@ namespace winrt::NativeWarden::implementation
         });
         Grid::SetColumn(m_shortcutButton, 1);
         line.Children().Append(m_shortcutButton);
-        rows.Children().Append(WithPicture(line, L"\uE92E"));
+        rows.Children().Append(line);
     }
 
     void SettingsView::ShowShortcutButton()
@@ -1275,7 +1285,8 @@ namespace winrt::NativeWarden::implementation
         AutomationProperties::SetName(
             m_shortcutButton,
             m_isTakingShortcut ? nw::Word(L"SettingAutotypeShortcutPress") : nw::Word(L"SettingAutotypeShortcutNamed", words));
-        m_shortcutButton.IsEnabled(m_core->Take().Can(NW_COMMAND_CHANGE_SETTINGS));
+        // Changed only while it is in use.
+        m_shortcutButton.IsEnabled(m_core->Take().Can(NW_COMMAND_CHANGE_SETTINGS) && m_core->UsesTypingShortcut());
     }
 
     void SettingsView::AddTypingNotes(StackPanel const& rows)

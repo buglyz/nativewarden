@@ -40,6 +40,14 @@ namespace nw
     // or the foreground window belongs to NativeWarden.
     std::optional<TypingTarget> FindTypingTarget();
 
+    // While `watches`, calls `changed` on the calling thread with each window another app
+    // brings to the foreground. Pass false to stop; calling with the current state only
+    // replaces `changed`.
+    void WatchForeground(bool watches, std::function<void(HWND)> changed);
+    // Whether `window` is an app's own top-level window that a login could be typed into,
+    // rather than part of the Windows shell: the desktop, taskbar, Start, or task switcher.
+    bool IsAppWindow(HWND window);
+
     // UTF-16 text buffer to auto-type; non-copyable and zeroed on destruction.
     struct TypedText
     {

@@ -212,6 +212,11 @@ namespace nw
         // Auto-type flow for another window: trigger request (returns request ID or 0),
         // filter logins, choose a login, provide master password if required, or cancel.
         uint64_t TypeInto(std::wstring_view title, std::wstring_view program, bool reachable);
+        // Starts typing the selected login into another app (after `ReadyFor` with
+        // NW_WANTED_TYPE_INTO_APP); the request waits at NW_TYPING_STAGE_TARGET until
+        // `TypingTarget` reports the window to type into.
+        uint64_t TypeSelected();
+        void TypingTarget(uint64_t request, std::wstring_view title, std::wstring_view program, bool reachable);
         void TypingSearch(std::wstring_view text);
         // `remember` specifies the window identifier to associate with the chosen login,
         // or nullopt to skip remembering the match.
@@ -223,8 +228,10 @@ namespace nw
         // Retrieves the text to type for a field in an active auto-type request, or
         // nullopt if unavailable. The returned secret is zeroed when destroyed.
         std::optional<TypedText> TakeTyping(uint64_t request, size_t field);
-        // Gets or sets the encoded global shortcut for auto-typing.
+        // Gets or sets the encoded global shortcut for auto-typing, listened for while
+        // `UsesTypingShortcut` (Auto-Type and its shortcut are both on).
         uint32_t TypingShortcut() const;
+        bool UsesTypingShortcut() const;
         void SetTypingShortcut(uint32_t shortcut);
 
         // Vault navigation: sync with the server, select a sidebar place by index,

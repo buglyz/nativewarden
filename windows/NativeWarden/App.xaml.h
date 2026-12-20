@@ -31,6 +31,16 @@ namespace winrt::NativeWarden::implementation
         void TypingShortcutPressed();
         void FollowTyping();
         void GoBackToTypingWindow();
+        // A login chosen in the main window ("Type into another app") waits for its window:
+        // go back to the app window that was in front before NativeWarden, or else wait for
+        // the next one the person goes to, and report it to the core.
+        void StepAside();
+        void TakeAim();
+        void ForegroundChanged(HWND window);
+        // The app window most recently in the foreground other than NativeWarden's, known
+        // while Auto-Type is on, and whether a request waits for its window.
+        HWND m_lastOther{ nullptr };
+        bool m_isAiming{ false };
         std::unique_ptr<nw::TypingPicker> m_picker;
         std::unique_ptr<nw::TypingPanel> m_panel;
         // Floating panel offering a login's TOTP code after filling a page without a

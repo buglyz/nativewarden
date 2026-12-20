@@ -44,8 +44,9 @@ foreach ($name in 'NW_TEST_SERVER', 'NW_TEST_PLAIN_EMAIL', 'NW_TEST_PLAIN_PASSWO
 $server = $env:NW_TEST_SERVER
 $password = $env:NW_TEST_PLAIN_PASSWORD
 $isPlain = $server -like 'http://*' -and $server -notmatch '^http://(localhost|127\.0\.0\.1|\[::1\])([:/]|$)'
-# NW_SETTING_AUTOTYPE
+# NW_SETTING_AUTOTYPE and NW_SETTING_AUTOTYPE_BY_SHORTCUT
 $setting = 'Setting14'
+$shortcutSetting = 'Setting18'
 
 # Separate WPF target app script and shared output file for reading typed text.
 $stamp = [Guid]::NewGuid().ToString('N').Substring(0, 8)
@@ -357,7 +358,7 @@ try {
         New-Login 'Typing guarded' 'guard' 'guarded-secret' 'apptitle://Guarded Window' -Guarded
         New-Login 'Typing notes' 'test@example.com' 'boom.com moon S3cret!' 'apptitle://nw-typing-note'
 
-        Step 'verifying shortcut does nothing while Auto-type is disabled'
+        Step 'verifying shortcut does nothing while it is off'
         Start-Target 'NW Typing Test - Sign in'
         Set-TargetFocus 'user'
         Send-Shortcut
@@ -365,11 +366,15 @@ try {
         Assert-True (-not (Test-Asking) -and -not (Test-Listing)) 'no auto-type UI shown'
         Assert-Equal (Get-Typed) '|' 'Target fields remain empty'
 
-        Step 'enabling Auto-type in Settings'
+        Step 'turning on the Auto-type shortcut in Settings'
         Show-Setting
-        Assert-True (-not (Test-Ticked $setting)) 'Auto-type starts disabled'
-        Invoke-Pressed $setting
-        Wait-Until 'Auto-type enabled' { Test-Ticked $setting } 10
+        Assert-True (Test-Ticked $setting) 'Auto-type starts on'
+        Assert-True (-not (Test-Ticked $shortcutSetting)) 'its shortcut starts off'
+        Assert-True (Test-Enabled $shortcutSetting) 'its shortcut can be turned on'
+        Assert-True (-not (Test-Enabled 'SettingAutotypeShortcut')) 'the shortcut is not changed while off'
+        Invoke-Pressed $shortcutSetting
+        Wait-Until 'Auto-type shortcut on' { Test-Ticked $shortcutSetting } 10
+        Wait-Until 'the shortcut can be changed' { Test-Enabled 'SettingAutotypeShortcut' } 10
         Assert-True ((Get-Said 'SettingAutotypeShortcut') -like '*Ctrl+Alt+B*') "default shortcut is Ctrl+Alt+B: $(Get-Said 'SettingAutotypeShortcut')"
         Assert-True ((Get-Said 'SettingAutotypeNote') -like '*panel*row number*remember it for that window*') "Auto-type note describes usage: $(Get-Said 'SettingAutotypeNote')"
         Assert-True (-not (Find 'SettingAutotypeTaken')) 'hotkey registered without conflict'
@@ -592,6 +597,26 @@ try {
         Wait-Until 'Type buttons enabled' { Test-Enabled 'TypingType0' } 10
         Invoke-Type 0
         Wait-Typed 'guarded username typed' { (Get-Typed) -eq 'guard|' } 20
+        Invoke-Pressed 'TypingPanelClose'
+        Wait-Until 'TypingPanel closed' { -not (Test-Listing) } 10
+
+        Step 'typing a login chosen in the app into the window that was in front before'
+        Show-Vault
+        Start-Target 'Nothing for this one either'
+        Set-TargetFocus 'user'
+        Send-CameBack
+        Wait-Until 'app in front' { Test-InFront } 10
+        Select-Listed 'Items' 'Typing two'
+        Wait-Until 'Type into another app offered' { (Test-Shown 'CommandTypeIntoApp') -and (Test-Enabled 'CommandTypeIntoApp') } 10
+        Save-Picture 'detail-type'
+        Invoke-Pressed 'CommandTypeIntoApp'
+        Wait-Until 'target window back in front' { Test-TargetInFront } 20
+        Wait-Until 'TypingPanel opened for the chosen login' { (Test-Listing) -and (Get-Said 'TypingPanelLogin') -eq 'Typing two' } 20
+        Assert-True (-not (Test-Asking)) 'no picker for a login chosen in the app'
+        Wait-Until 'Type buttons enabled' { Test-Enabled 'TypingType0' } 10
+        Set-TargetFocus 'user' -Keep
+        Invoke-Type 0
+        Wait-Typed 'chosen username typed' { (Get-Typed) -eq 'two|' } 20
         Invoke-Pressed 'TypingPanelClose'
         Wait-Until 'TypingPanel closed' { -not (Test-Listing) } 10
 
@@ -1024,6 +1049,8 @@ try {
         Show-Setting
         Invoke-Pressed $setting
         Wait-Until 'Auto-type disabled' { -not (Test-Ticked $setting) } 10
+        Wait-Until 'its shortcut is not turned on or off while it is off' { -not (Test-Enabled $shortcutSetting) } 10
+        Assert-True (-not (Test-Enabled 'SettingAutotypeShortcut')) 'the shortcut is not changed while Auto-type is off'
         Set-TargetFocus 'user'
         Send-Shortcut @(0x11, 0x10, 0x4B)
         Start-Sleep -Seconds 3

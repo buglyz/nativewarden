@@ -74,8 +74,9 @@ namespace winrt::NativeWarden::implementation
         uint32_t m_wayBack{ 0 };
         // Adds a settings card group with an optional section heading.
         Microsoft::UI::Xaml::Controls::StackPanel AddGroup(wchar_t const* word);
-        // Adds a single core-backed setting row (ToggleSwitch or ComboBox).
-        void AddSetting(Microsoft::UI::Xaml::Controls::StackPanel const& rows, NwSetting setting);
+        // Adds a single core-backed setting row (ToggleSwitch or ComboBox) and returns its
+        // control.
+        Microsoft::UI::Xaml::Controls::Control AddSetting(Microsoft::UI::Xaml::Controls::StackPanel const& rows, NwSetting setting);
         // Renders SSH agent address and copyable shell/config setup buttons.
         void AddAgentSetup(Microsoft::UI::Xaml::Controls::StackPanel const& rows);
         // Builds the standalone password generator page.
