@@ -71,7 +71,6 @@ namespace winrt::NativeWarden::implementation
             {
                 box.Header(isFixedWidth ? HeadingOver(box, header) : box_value(header));
             }
-            box.Text(value);
             box.IsSpellCheckEnabled(false);
             if (isFixedWidth)
             {
@@ -85,7 +84,33 @@ namespace winrt::NativeWarden::implementation
                 box.MaxHeight(260);
                 ScrollViewer::SetVerticalScrollBarVisibility(box, ScrollBarVisibility::Auto);
             }
+            // Only after AcceptsReturn: a single-line box keeps just the first line of the text
+            // it is given.
+            box.Text(value);
             return box;
+        }
+
+        // A TextBox's text with each line ending in a line feed, as Bitwarden's apps write
+        // them. A multiline TextBox ends its lines with a carriage return, even the ones it
+        // was given as line feeds.
+        std::wstring LinesOf(TextBox const& box)
+        {
+            std::wstring lines{ box.Text() };
+            for (size_t at = 0; at < lines.size(); ++at)
+            {
+                if (lines[at] == L'\r')
+                {
+                    if (at + 1 < lines.size() && lines[at + 1] == L'\n')
+                    {
+                        lines.erase(at, 1);
+                    }
+                    else
+                    {
+                        lines[at] = L'\n';
+                    }
+                }
+            }
+            return lines;
         }
 
         // Icon-only ToggleButton with tooltip and accessible name.
@@ -457,7 +482,7 @@ namespace winrt::NativeWarden::implementation
             {
                 if (m_core)
                 {
-                    m_core->SetDraftValue(index, sender.Text());
+                    m_core->SetDraftValue(index, LinesOf(sender));
                 }
             });
             inputs.Children().Append(box);
@@ -510,7 +535,7 @@ namespace winrt::NativeWarden::implementation
             {
                 if (m_core)
                 {
-                    m_core->SetDraftValue(index, sender.Text());
+                    m_core->SetDraftValue(index, LinesOf(sender));
                 }
             });
             auto hidden = Caption(nw::Word(L"EditorHidden"));

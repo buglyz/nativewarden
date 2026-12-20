@@ -793,7 +793,7 @@ Invoke-Test $Platform $Configuration {
     Invoke-Pressed 'Cancel'
     Wait-Until 'detail view restored' { Test-Shown 'CommandEdit' } 10
 
-    Step 'creating a secure note, card, identity, and SSH key'
+    Step 'creating a secure note of several lines'
     $edit = [Windows.Automation.ControlType]::Edit
     $choices = [Windows.Automation.ControlType]::ComboBox
     Invoke-Pressed 'NewButton'
@@ -801,13 +801,27 @@ Invoke-Test $Platform $Configuration {
     Invoke-Pressed 'NewSecureNote'
     Wait-Until 'New secure note editor' { (Get-Said 'EditorTitle') -eq 'New secure note' } 15
     Set-Typed 'EditorName' 'Recipe'
-    Set-TypedCalled 'Notes' 'Flour, water, salt.'
+    Set-TypedCalled 'Notes' "Flour`nwater`nsalt"
     Wait-Until 'Save enabled' { Test-Enabled 'Save' } 10
     Invoke-Pressed 'Save'
     Wait-Until 'Recipe saved' { (Get-Said 'DetailName') -eq 'Recipe' } 60
     Assert-Equal (Get-Said 'DetailPlace') 'Secure note' 'Secure note type'
-    Assert-Equal (Get-Said 'Field0.Value') 'Flour, water, salt.' 'Secure note body'
+    # The box ends its lines with carriage returns; the note is saved with line feeds.
+    Assert-Equal (Get-Said 'Field0.Value') "Flour`nwater`nsalt" 'Secure note body'
 
+    Step 'editing a secure note of several lines'
+    Invoke-Pressed 'CommandEdit'
+    Wait-Until 'Edit secure note editor' { (Get-Said 'EditorTitle') -eq 'Edit secure note' } 15
+    $notes = (Find-Called 'Notes' $edit).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+    Assert-Equal (($notes.Current.Value -split "`r`n|`r|`n") -join ' / ') 'Flour / water / salt' 'Every line of the note in the editor'
+    Save-Picture 'editor-note'
+    $notes.SetValue($notes.Current.Value + "`nyeast")
+    Wait-Until 'Save enabled' { Test-Enabled 'Save' } 10
+    Invoke-Pressed 'Save'
+    Wait-Until 'edited note saved' { Test-Shown 'CommandEdit' } 60
+    Assert-Equal (Get-Said 'Field0.Value') "Flour`nwater`nsalt`nyeast" 'Secure note body after adding a line'
+
+    Step 'creating a card, identity, and SSH key'
     Invoke-Pressed 'NewButton'
     Wait-Until 'New item menu' { Find 'NewCard' } 10
     Invoke-Pressed 'NewCard'
