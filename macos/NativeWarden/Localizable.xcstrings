@@ -3531,6 +3531,16 @@
         }
       }
     },
+    "Select a login and choose Item > Type into Another App, or press the keyboard shortcut in the app to type into.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个登录项，然后选择“项目 > 输入到其他应用”，或在要输入的应用中按下键盘快捷键。"
+          }
+        }
+      }
+    },
     "Select All": {
       "localizations": {
         "zh-Hans": {
