@@ -107,6 +107,17 @@ try {
   made(first);
   made(second);
   const words = JSON.parse(fs.readFileSync(path.join(here, "_locales", "en", "messages.json"), "utf8")) as Told;
+  const zhWords = JSON.parse(fs.readFileSync(path.join(here, "_locales", "zh_CN", "messages.json"), "utf8")) as Record<string, { message?: string }>;
+  const enWords = words as Record<string, { message?: string }>;
+  for (const key of Object.keys(enWords)) {
+    check(key in zhWords, `_locales/zh_CN/messages.json includes key ${key}`);
+    const enMarks = Array.from((enWords[key]?.message ?? "").matchAll(/\$[A-Z0-9_]+\$/g), (found) => found[0]).sort().join();
+    const zhMarks = Array.from((zhWords[key]?.message ?? "").matchAll(/\$[A-Z0-9_]+\$/g), (found) => found[0]).sort().join();
+    check(enMarks === zhMarks, `_locales/zh_CN/messages.json placeholders match for ${key}`);
+  }
+  for (const key of Object.keys(zhWords)) {
+    check(key in enWords, `_locales/zh_CN/messages.json has no extra key ${key}`);
+  }
 
   for (const kind of kinds) {
     const name = `nativewarden-${said}-${kind}.zip`;
@@ -146,6 +157,8 @@ try {
     const picture = fs.readFileSync(path.join(root, "icons", "browser", "icon-32.png")).toString("base64");
     check(inPages.includes(`"${picture}"`) && !inPages.includes("__NATIVEWARDEN_ICON__"), `${kind}: field.js embeds the inlined icon`);
     // Every file and i18n message referenced by the manifest must exist.
+    check(fs.existsSync(path.join(folder, "_locales/en/messages.json")), `${kind}: _locales/en/messages.json exists`);
+    check(fs.existsSync(path.join(folder, "_locales/zh_CN/messages.json")), `${kind}: _locales/zh_CN/messages.json exists`);
     const action = told["action"] as { default_popup: string; default_icon: Record<string, string> };
     const named = [action.default_popup, ...Object.values(told["icons"] as Record<string, string>), ...Object.values(action.default_icon)];
     for (const file of named) check(fs.existsSync(path.join(folder, file)), `${kind}: manifest file ${file} exists`);

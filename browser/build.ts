@@ -62,6 +62,7 @@ const asItIs: [from: string, to: string][] = [
   ["src/options.html", "options.html"],
   ["src/options.css", "options.css"],
   ["_locales/en/messages.json", "_locales/en/messages.json"],
+  ["_locales/zh_CN/messages.json", "_locales/zh_CN/messages.json"],
 ];
 const iconSizes = [16, 32, 48, 96, 128];
 
