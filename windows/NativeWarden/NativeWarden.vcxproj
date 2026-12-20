@@ -326,7 +326,7 @@
   <ItemGroup>
     <!-- Localized UI string resources. -->
     <PRIResource Include="Strings\en-US\Resources.resw" />
-    <PRIResource Include="Strings\zh-CN\Resources.resw" />
+    <PRIResource Include="Strings\zh-Hans\Resources.resw" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
